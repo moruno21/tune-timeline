@@ -37,6 +37,7 @@ function getJsonp(url: string): Promise<unknown> {
 export const localStorageStorage: KeyValueStorage = {
   get: (key) => localStorage.getItem(key),
   set: (key, value) => localStorage.setItem(key, value),
+  remove: (key) => localStorage.removeItem(key),
 }
 
 export const mathRandom: RandomSource = Math.random

@@ -80,7 +80,12 @@ button:active {
   width: min(80vw, 320px);
 }
 
-.controls button {
+.controls button,
+.controls .file-button {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  cursor: pointer;
   min-height: 56px;
   padding: 16px;
   border: 2px solid var(--neon-violet);
@@ -90,6 +95,21 @@ button:active {
   font-size: 1.2rem;
   font-weight: 700;
   box-shadow: 0 0 12px rgb(178 107 255 / 0.45);
+}
+
+.file-button {
+  position: relative;
+}
+
+.file-button input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.file-button:focus-within {
+  outline: 2px solid var(--neon-cyan);
 }
 
 .controls .reveal {
