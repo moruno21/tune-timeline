@@ -63,6 +63,17 @@ export class FakeClock implements Clock {
     return new Promise((resolve) => this.timers.push({ dueAt: this.now + milliseconds, resolve }))
   }
 
+  async run(milliseconds: number): Promise<void> {
+    const target = this.now + milliseconds
+    for (;;) {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      const dueAt = Math.min(...this.timers.map((timer) => timer.dueAt))
+      if (dueAt > target) break
+      this.advance(dueAt - this.now)
+    }
+    this.now = target
+  }
+
   advance(milliseconds: number): void {
     this.now += milliseconds
     for (const timer of this.timers.filter((timer) => timer.dueAt <= this.now)) {

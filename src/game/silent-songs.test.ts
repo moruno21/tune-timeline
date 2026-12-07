@@ -46,7 +46,7 @@ function setup(transport: FakeTransport, storage = new InMemoryStorage()) {
 async function playTurn(game: Game, clock: FakeClock) {
   const turnStarted = game.nextSong()
   await settle()
-  clock.advance(3000)
+  await clock.run(6000)
   await turnStarted
 }
 
@@ -65,7 +65,7 @@ describe('Silent Songs', () => {
 
     await playTurn(game, clock)
 
-    expect(game.turn).toEqual({ phase: 'playing', snippetUrl: snippetOf('B'), playback: 'running', take: 1 })
+    expect(game.turn).toMatchObject({ phase: 'playing', snippetUrl: snippetOf('B'), playback: 'running', take: 1 })
   })
 
   it('never draws a Silent Song again, also in a new Game on the same storage', async () => {

@@ -67,12 +67,25 @@ button:active {
 .settings,
 .exhausted,
 .offline,
+.spinning,
+.countdown,
 .playing,
 .card {
   display: grid;
   gap: 24px;
   justify-items: center;
   text-align: center;
+}
+
+.category {
+  margin: 0;
+  padding: 8px 20px;
+  border: 2px solid var(--neon-violet);
+  border-radius: 999px;
+  font-size: 1.4rem;
+  font-weight: 800;
+  color: #fff;
+  box-shadow: 0 0 20px var(--neon-violet);
 }
 
 .controls {

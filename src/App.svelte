@@ -1,11 +1,13 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
   import { fetchTransport, localStorageStorage, mathRandom, realClock } from './browser-dependencies'
+  import { BEGINNERS_CATEGORIES } from './game/categories'
   import defaultDeckCsv from './game/default-deck.csv?raw'
   import type { RejectionReason } from './game/deck'
   import { createGame, type Card, type Turn } from './game/game'
   import Equalizer from './Equalizer.svelte'
   import { hideSongFromSystem } from './no-spoilers'
+  import Roulette from './Roulette.svelte'
   import SongCard from './SongCard.svelte'
 
   const SILENT_SOURCE = `${import.meta.env.BASE_URL}silent.wav`
@@ -170,10 +172,18 @@
         <button class="reveal" onclick={startTurn}>Reintentar</button>
       </div>
     </section>
+  {:else if turn.phase === 'spinning'}
+    <section class="spinning">
+      <Roulette categories={BEGINNERS_CATEGORIES} category={turn.category} />
+    </section>
   {:else if turn.phase === 'countdown'}
-    <p class="status">Prepárate…</p>
+    <section class="countdown">
+      <p class="category">{turn.category.label}</p>
+      <p class="status">Prepárate…</p>
+    </section>
   {:else if turn.phase === 'playing'}
     <section class="playing">
+      <p class="category">{turn.category.label}</p>
       <Equalizer active={turn.playback === 'running'} />
       <p class="status">{turn.playback === 'ended' ? 'Fin del fragmento' : turn.playback === 'paused' ? 'En pausa' : 'Sonando'}</p>
       <div class="controls">
@@ -188,6 +198,7 @@
     </section>
   {:else}
     <section class="card">
+      <p class="category">{turn.category.label}</p>
       <SongCard card={turn.card} />
       <button class="next" onclick={startTurn}>Siguiente canción</button>
     </section>

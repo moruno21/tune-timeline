@@ -34,7 +34,7 @@ async function playOneTurn(deckCsv: string, transport: FakeTransport, storage = 
   const game = createGame({ deckCsv, transport, storage, random: fixedRandom(0), clock })
   game.reshuffle()
   const turnStarted = game.nextSong()
-  clock.advance(3000)
+  await clock.run(6000)
   await turnStarted
   return game.turn
 }
@@ -113,13 +113,13 @@ describe('Snippet lookup', () => {
       clock,
     })
     const firstTurn = game.nextSong()
-    clock.advance(3000)
+    await clock.run(6000)
     await firstTurn
     game.reveal()
     game.reshuffle()
 
     const secondTurn = game.nextSong()
-    clock.advance(3000)
+    await clock.run(6000)
     await secondTurn
 
     expect(game.turn).toMatchObject({ phase: 'playing', snippetUrl: itunesBohemianRhapsodyLookup.results[0].previewUrl })

@@ -1,3 +1,4 @@
+import { BEGINNERS_CATEGORIES, type Category } from './categories'
 import { parseDeck, type ParsedDeck, type RejectedRow, type Song } from './deck'
 import type { Clock, HttpTransport, KeyValueStorage, RandomSource } from './dependencies'
 import { findSnippetUrl } from './snippets'
@@ -6,9 +7,10 @@ export type Playback = 'running' | 'paused' | 'ended'
 
 export type Turn =
   | { phase: 'idle' }
-  | { phase: 'countdown' }
-  | { phase: 'playing'; snippetUrl: string; playback: Playback; take: number }
-  | { phase: 'revealed'; card: Card }
+  | { phase: 'spinning'; category: Category }
+  | { phase: 'countdown'; category: Category }
+  | { phase: 'playing'; category: Category; snippetUrl: string; playback: Playback; take: number }
+  | { phase: 'revealed'; category: Category; card: Card }
   | { phase: 'exhausted' }
   | { phase: 'offline' }
 
@@ -24,6 +26,7 @@ export type GameDependencies = {
   clock: Clock
 }
 
+const SPIN_MILLISECONDS = 3000
 const COUNTDOWN_MILLISECONDS = 3000
 const DRAW_ORDER_KEY = 'temazo.drawOrder'
 const IMPORTED_DECK_KEY = 'temazo.importedDeck'
@@ -68,14 +71,18 @@ export class Game {
   }
 
   async nextSong(): Promise<void> {
-    if (this.currentTurn.phase === 'countdown' || this.currentTurn.phase === 'exhausted') return
+    const { phase } = this.currentTurn
+    if (phase === 'spinning' || phase === 'countdown' || phase === 'exhausted') return
     if (this.loadDrawOrder().length === 0) {
       this.update({ phase: 'exhausted' })
       return
     }
-    this.update({ phase: 'countdown' })
+    const category = this.pickCategory()
+    this.update({ phase: 'spinning', category })
     const pendingUpcoming = this.upcoming ?? this.prefetch()
     this.upcoming = undefined
+    await this.dependencies.clock.wait(SPIN_MILLISECONDS)
+    this.update({ phase: 'countdown', category })
     const [upcoming] = await Promise.all([pendingUpcoming, this.dependencies.clock.wait(COUNTDOWN_MILLISECONDS)])
     if (!upcoming) {
       this.update({ phase: 'offline' })
@@ -87,7 +94,11 @@ export class Game {
     }
     this.saveDrawOrder(this.loadDrawOrder().filter((spotifyId) => spotifyId !== upcoming.song.spotifyId))
     this.currentSong = upcoming.song
-    this.update({ phase: 'playing', snippetUrl: upcoming.snippetUrl, playback: 'running', take: 1 })
+    this.update({ phase: 'playing', category, snippetUrl: upcoming.snippetUrl, playback: 'running', take: 1 })
+  }
+
+  private pickCategory(): Category {
+    return BEGINNERS_CATEGORIES[Math.floor(this.dependencies.random() * BEGINNERS_CATEGORIES.length)]
   }
 
   private prefetch(): Promise<Upcoming | undefined> {
@@ -137,7 +148,7 @@ export class Game {
   reveal(): void {
     if (this.currentTurn.phase !== 'playing' || !this.currentSong) return
     const { artist, year, title } = this.currentSong
-    this.update({ phase: 'revealed', card: { artist, year, title } })
+    this.update({ phase: 'revealed', category: this.currentTurn.category, card: { artist, year, title } })
     this.prefetch()
   }
 

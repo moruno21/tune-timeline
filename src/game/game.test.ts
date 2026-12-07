@@ -2,16 +2,18 @@ import { describe, expect, it } from 'vitest'
 import defaultDeckCsv from './default-deck.csv?raw'
 import { FakeClock, FakeTransport, InMemoryStorage, fixedRandom } from './fakes'
 import itunesBohemianRhapsody from './fixtures/itunes-search-queen-bohemian-rhapsody.json'
-import { createGame, type Game } from './game'
+import { createGame, type Game, type Turn } from './game'
 
 const BOHEMIAN_RHAPSODY_SEARCH =
   'https://itunes.apple.com/search?term=Queen+Bohemian+Rhapsody&country=ES&entity=song&limit=10'
 const BOHEMIAN_RHAPSODY_SNIPPET =
   'https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/44/10/de/4410de9b-4b10-c763-baf8-c4911c032248/mzaf_3700911105004619705.plus.aac.p.m4a'
 
+const SOLO_OR_GROUP = { id: 'solo-or-group', label: '¿Solista o grupo?' }
+
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 
-function setup() {
+function setup(random = fixedRandom(0)) {
   const transport = new FakeTransport()
   transport.respond(BOHEMIAN_RHAPSODY_SEARCH, itunesBohemianRhapsody)
   const clock = new FakeClock()
@@ -19,7 +21,7 @@ function setup() {
     deckCsv: defaultDeckCsv,
     transport,
     storage: new InMemoryStorage(),
-    random: fixedRandom(0),
+    random,
     clock,
   })
   return { game, clock }
@@ -27,7 +29,7 @@ function setup() {
 
 async function startPlaying(game: Game, clock: FakeClock) {
   const turnStarted = game.nextSong()
-  clock.advance(3000)
+  await clock.run(6000)
   await turnStarted
 }
 
@@ -38,7 +40,7 @@ describe('Game', () => {
     expect(game.turn).toEqual({ phase: 'idle' })
   })
 
-  it('counts down without revealing the Song before the Snippet plays', async () => {
+  it('spins the Roulette on "Siguiente canción" and lands on a Beginners Category', async () => {
     const { game, clock } = setup()
 
     game.nextSong()
@@ -46,37 +48,82 @@ describe('Game', () => {
     clock.advance(2999)
     await settle()
 
-    expect(game.turn).toEqual({ phase: 'countdown' })
+    expect(game.turn).toEqual({ phase: 'spinning', category: SOLO_OR_GROUP })
   })
 
-  it('plays the Snippet of a Default Deck Song found on iTunes once the 3-second countdown ends', async () => {
+  it('counts down without revealing the Song once the 3-second spin ends, keeping the Category', async () => {
     const { game, clock } = setup()
 
     game.nextSong()
     await settle()
     clock.advance(3000)
     await settle()
+    clock.advance(2999)
+    await settle()
 
-    expect(game.turn).toEqual({ phase: 'playing', snippetUrl: BOHEMIAN_RHAPSODY_SNIPPET, playback: 'running', take: 1 })
+    expect(game.turn).toEqual({ phase: 'countdown', category: SOLO_OR_GROUP })
   })
 
-  it('pauses the Snippet on "Parar"', async () => {
+  it('plays the Snippet of a Default Deck Song found on iTunes once the spin and the 3-second countdown end', async () => {
+    const { game, clock } = setup()
+
+    game.nextSong()
+    await settle()
+    clock.advance(3000)
+    await settle()
+    clock.advance(3000)
+    await settle()
+
+    expect(game.turn).toEqual({
+      phase: 'playing',
+      category: SOLO_OR_GROUP,
+      snippetUrl: BOHEMIAN_RHAPSODY_SNIPPET,
+      playback: 'running',
+      take: 1,
+    })
+  })
+
+  it.each([
+    [0, { id: 'solo-or-group', label: '¿Solista o grupo?' }],
+    [0.2, { id: 'before-2000', label: '¿Antes del 2000?' }],
+    [0.4, { id: 'year-within-4', label: 'Año ±4' }],
+    [0.6, { id: 'decade', label: 'Década' }],
+    [0.99, { id: 'year-within-2', label: 'Año ±2' }],
+  ])('lands the Roulette on the Beginners Category the random source picks (%s)', async (randomValue, category) => {
+    const { game } = setup(fixedRandom(randomValue))
+
+    game.nextSong()
+
+    expect(game.turn).toEqual({ phase: 'spinning', category })
+  })
+
+  it('may land on the same Category in consecutive turns', async () => {
+    const { game, clock } = setup()
+    await startPlaying(game, clock)
+    game.reveal()
+
+    game.nextSong()
+
+    expect(game.turn).toEqual({ phase: 'spinning', category: SOLO_OR_GROUP })
+  })
+
+  it('pauses the Snippet on "Parar", keeping the Category', async () => {
     const { game, clock } = setup()
     await startPlaying(game, clock)
 
     game.pause()
 
-    expect(game.turn).toMatchObject({ phase: 'playing', playback: 'paused', take: 1 })
+    expect(game.turn).toMatchObject({ phase: 'playing', category: SOLO_OR_GROUP, playback: 'paused', take: 1 })
   })
 
-  it('resumes the paused Snippet from the same position on "Seguir"', async () => {
+  it('resumes the paused Snippet from the same position on "Seguir", keeping the Category', async () => {
     const { game, clock } = setup()
     await startPlaying(game, clock)
     game.pause()
 
     game.resume()
 
-    expect(game.turn).toMatchObject({ phase: 'playing', playback: 'running', take: 1 })
+    expect(game.turn).toMatchObject({ phase: 'playing', category: SOLO_OR_GROUP, playback: 'running', take: 1 })
   })
 
   it('stays on the playing screen when the Snippet ends on its own', async () => {
@@ -85,24 +132,36 @@ describe('Game', () => {
 
     game.snippetEnded()
 
-    expect(game.turn).toEqual({ phase: 'playing', snippetUrl: BOHEMIAN_RHAPSODY_SNIPPET, playback: 'ended', take: 1 })
+    expect(game.turn).toEqual({
+      phase: 'playing',
+      category: SOLO_OR_GROUP,
+      snippetUrl: BOHEMIAN_RHAPSODY_SNIPPET,
+      playback: 'ended',
+      take: 1,
+    })
   })
 
   it.each([
     ['playing', () => {}],
     ['paused', (game: Game) => game.pause()],
     ['ended', (game: Game) => game.snippetEnded()],
-  ])('restarts the Snippet from its start on "Repetir" when %s', async (_, reachPlayback) => {
+  ])('restarts the Snippet from its start on "Repetir" when %s, keeping the Category', async (_, reachPlayback) => {
     const { game, clock } = setup()
     await startPlaying(game, clock)
     reachPlayback(game)
 
     game.replay()
 
-    expect(game.turn).toEqual({ phase: 'playing', snippetUrl: BOHEMIAN_RHAPSODY_SNIPPET, playback: 'running', take: 2 })
+    expect(game.turn).toEqual({
+      phase: 'playing',
+      category: SOLO_OR_GROUP,
+      snippetUrl: BOHEMIAN_RHAPSODY_SNIPPET,
+      playback: 'running',
+      take: 2,
+    })
   })
 
-  it('reveals the Card with the Song\'s artist, year and title on "Ver carta"', async () => {
+  it('reveals the Card with the Song\'s artist, year and title under the turn\'s Category on "Ver carta"', async () => {
     const { game, clock } = setup()
     await startPlaying(game, clock)
 
@@ -110,43 +169,48 @@ describe('Game', () => {
 
     expect(game.turn).toEqual({
       phase: 'revealed',
+      category: SOLO_OR_GROUP,
       card: { artist: 'Queen', year: 1975, title: 'Bohemian Rhapsody' },
     })
   })
 
-  it('starts the next countdown from the Card on "Siguiente canción"', async () => {
+  it('spins the Roulette again from the Card on "Siguiente canción"', async () => {
     const { game, clock } = setup()
     await startPlaying(game, clock)
     game.reveal()
 
     game.nextSong()
 
-    expect(game.turn).toEqual({ phase: 'countdown' })
+    expect(game.turn).toEqual({ phase: 'spinning', category: SOLO_OR_GROUP })
   })
 
-  it('ignores "Siguiente canción" while a countdown is already running', async () => {
-    const transport = new FakeTransport()
-    transport.respond(BOHEMIAN_RHAPSODY_SEARCH, itunesBohemianRhapsody)
-    const clock = new FakeClock()
-    const game = createGame({
-      deckCsv: defaultDeckCsv,
-      transport,
-      storage: new InMemoryStorage(),
-      random: fixedRandom(0, 0.3),
-      clock,
-    })
+  it('ignores "Siguiente canción" while the Roulette is spinning', async () => {
+    const { game, clock } = setup()
+    const turns: Turn[] = []
+    game.subscribe((turn) => turns.push(turn))
 
     const firstTurn = game.nextSong()
     game.nextSong()
-    clock.advance(3000)
+    await clock.run(6000)
     await firstTurn
-    await settle()
-    game.reveal()
 
-    expect(game.turn).toEqual({
-      phase: 'revealed',
-      card: { artist: 'Queen', year: 1975, title: 'Bohemian Rhapsody' },
-    })
+    expect(turns.map((turn) => turn.phase)).toEqual(['idle', 'spinning', 'countdown', 'playing'])
+  })
+
+  it('ignores "Siguiente canción" while a countdown is already running', async () => {
+    const { game, clock } = setup()
+    const turns: Turn[] = []
+    game.subscribe((turn) => turns.push(turn))
+
+    const firstTurn = game.nextSong()
+    await settle()
+    clock.advance(3000)
+    await settle()
+    game.nextSong()
+    await clock.run(3000)
+    await firstTurn
+
+    expect(turns.map((turn) => turn.phase)).toEqual(['idle', 'spinning', 'countdown', 'playing'])
   })
 
   it('shows the no-connection state when no provider can be reached', async () => {
@@ -160,10 +224,30 @@ describe('Game', () => {
     })
 
     const turnFinished = game.nextSong()
-    clock.advance(3000)
+    await clock.run(6000)
     await turnFinished
 
     expect(game.turn).toEqual({ phase: 'offline' })
+  })
+
+  it('spins the Roulette again on "Reintentar" from the no-connection state', async () => {
+    const transport = new FakeTransport()
+    const clock = new FakeClock()
+    const game = createGame({
+      deckCsv: defaultDeckCsv,
+      transport,
+      storage: new InMemoryStorage(),
+      random: fixedRandom(0),
+      clock,
+    })
+    const offlineTurn = game.nextSong()
+    await clock.run(6000)
+    await offlineTurn
+    transport.respond(BOHEMIAN_RHAPSODY_SEARCH, itunesBohemianRhapsody)
+
+    game.nextSong()
+
+    expect(game.turn).toEqual({ phase: 'spinning', category: SOLO_OR_GROUP })
   })
 })
 
@@ -243,13 +327,15 @@ describe('Draw order', () => {
     expect([...titlesBeforeReload, ...titlesAfterReload].sort()).toEqual(SMALL_DECK_TITLES)
   })
 
-  it('reports the Deck as exhausted on "Siguiente canción" from the Card after the last Song', async () => {
+  it('reports the Deck as exhausted on "Siguiente canción" from the Card after the last Song without spinning', async () => {
     const { game, clock } = setupSmallDeck()
     await drawTitles(game, clock, 4)
+    const turns: Turn[] = []
+    game.subscribe((turn) => turns.push(turn))
 
     await game.nextSong()
 
-    expect(game.turn).toEqual({ phase: 'exhausted' })
+    expect(turns.map((turn) => turn.phase)).toEqual(['revealed', 'exhausted'])
   })
 
   it('reports the Deck as exhausted on "Siguiente canción" while the last Song is playing', async () => {
@@ -435,7 +521,7 @@ song,https://open.spotify.com/track/AAAAAAAAAAAAAAAAAAAAAA,"Hello, ""Goodbye""",
     game.reveal()
 
     expect(game.rejectedRows).toEqual([])
-    expect(game.turn).toEqual({
+    expect(game.turn).toMatchObject({
       phase: 'revealed',
       card: { artist: 'Lennon, McCartney', year: 1967, title: 'Hello, "Goodbye"' },
     })
@@ -466,7 +552,7 @@ async function drawUntilExhausted(game: Game, clock: FakeClock): Promise<(string
   const titles = []
   for (;;) {
     const turnStarted = game.nextSong()
-    clock.advance(3000)
+    await clock.run(6000)
     await turnStarted
     if (game.turn.phase === 'exhausted') return titles
     game.reveal()
