@@ -41,6 +41,10 @@ export class InMemoryStorage implements KeyValueStorage {
     this.values.set(key, value)
   }
 
+  remove(key: string): void {
+    this.values.delete(key)
+  }
+
   storedValues(): string[] {
     return [...this.values.values()]
   }

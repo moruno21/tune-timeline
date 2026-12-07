@@ -27,7 +27,8 @@
   let audio: HTMLAudioElement
   let turn = $state<Turn>(game.turn)
   let settingsOpen = $state(false)
-  let reshuffled = $state(false)
+  let settingsNotice = $state<string | undefined>()
+  let rejectedRows = $state(game.rejectedRows)
   let silentSongs = $state<Card[]>([])
   let startedTake: { snippetUrl: string; take: number } | undefined
 
@@ -65,14 +66,37 @@
   }
 
   function openSettings() {
-    reshuffled = false
+    settingsNotice = undefined
     silentSongs = game.silentSongs
     settingsOpen = true
   }
 
   function reshuffleFromSettings() {
     game.reshuffle()
-    reshuffled = true
+    settingsNotice = 'Mazo barajado'
+  }
+
+  async function importDeckFromFile(event: Event & { currentTarget: HTMLInputElement }) {
+    const input = event.currentTarget
+    const file = input.files?.[0]
+    if (!file) return
+    try {
+      settingsNotice = game.importDeck(await file.text())
+        ? `Mazo importado: ${file.name}`
+        : 'El CSV no tiene ninguna canción válida'
+    } catch {
+      settingsNotice = 'No se pudo importar el CSV'
+    }
+    input.value = ''
+    rejectedRows = game.rejectedRows
+    silentSongs = game.silentSongs
+  }
+
+  function useDefaultDeckFromSettings() {
+    game.useDefaultDeck()
+    rejectedRows = game.rejectedRows
+    silentSongs = game.silentSongs
+    settingsNotice = 'Mazo por defecto restaurado'
   }
 
   function startTurn() {
@@ -86,18 +110,23 @@
     <section class="settings">
       <h1>Ajustes</h1>
       <div class="controls">
+        <label class="file-button">
+          Importar CSV
+          <input type="file" accept=".csv,text/csv" onchange={importDeckFromFile} />
+        </label>
+        <button onclick={useDefaultDeckFromSettings}>Volver al mazo por defecto</button>
         <button onclick={reshuffleFromSettings}>Barajar de nuevo</button>
-        {#if reshuffled}
-          <p class="notice">Mazo barajado</p>
+        {#if settingsNotice}
+          <p class="notice">{settingsNotice}</p>
         {/if}
       </div>
       <section class="rejected">
         <h2>Filas descartadas del CSV</h2>
-        {#if game.rejectedRows.length === 0}
+        {#if rejectedRows.length === 0}
           <p class="notice">Todas las filas del CSV son válidas</p>
         {:else}
           <ul>
-            {#each game.rejectedRows as rejected (rejected.line)}
+            {#each rejectedRows as rejected (rejected.line)}
               <li>
                 <strong>Línea {rejected.line}: {REJECTION_MESSAGES[rejected.reason]}</strong>
                 <code>{rejected.row}</code>
