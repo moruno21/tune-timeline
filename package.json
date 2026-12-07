@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "typecheck": "svelte-check --tsconfig ./tsconfig.json",
     "check": "npm run typecheck && npm test && npm run build",
-    "test": "vitest run"
+    "test": "vitest run",
+    "check-songs": "node scripts/check-songs.js"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
