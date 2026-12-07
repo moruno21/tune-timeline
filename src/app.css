@@ -32,6 +32,12 @@
   --font-display: 'Lilita One', 'Arial Black', system-ui, sans-serif;
   --font-body: 'Nunito', system-ui, sans-serif;
 
+  --sector-red: #ff3b5c;
+  --sector-blue: #2d9cff;
+  --sector-yellow: #ffe14d;
+  --sector-green: #2ecc71;
+  --sector-purple: #c04bff;
+
   --card-gold: #f5c542;
   --card-yellow: #ffe14d;
   --card-orange: #ff9f1c;
@@ -204,6 +210,19 @@ label:has(input:focus-visible) {
   gap: 24px;
   justify-items: center;
   text-align: center;
+}
+
+.countdown .status,
+.exhausted .status,
+.offline .status {
+  max-width: min(84vw, 340px);
+  font-size: clamp(2.2rem, 11vw, 3rem);
+  line-height: 1.05;
+  text-shadow: 0 4px 0 rgb(18 8 46 / 0.35);
+}
+
+.offline .status {
+  font-size: clamp(1.8rem, 8vw, 2.4rem);
 }
 
 .controls {
