@@ -2,7 +2,15 @@ import { parseDeck, type Song } from './deck'
 import type { Clock, HttpTransport, KeyValueStorage, RandomSource } from './dependencies'
 import { findSnippetUrl } from './snippets'
 
-export type Turn = { phase: 'idle' } | { phase: 'countdown' } | { phase: 'playing'; snippetUrl: string }
+export type Playback = 'running' | 'paused' | 'ended'
+
+export type Turn =
+  | { phase: 'idle' }
+  | { phase: 'countdown' }
+  | { phase: 'playing'; snippetUrl: string; playback: Playback; take: number }
+  | { phase: 'revealed'; card: Card }
+
+export type Card = Pick<Song, 'artist' | 'year' | 'title'>
 
 export type GameDependencies = {
   deckCsv: string
@@ -20,6 +28,7 @@ export function createGame(dependencies: GameDependencies): Game {
 
 export class Game {
   private currentTurn: Turn = { phase: 'idle' }
+  private currentSong: Song | undefined
   private readonly deck: Song[]
   private readonly listeners = new Set<(turn: Turn) => void>()
 
@@ -38,13 +47,41 @@ export class Game {
   }
 
   async nextSong(): Promise<void> {
+    if (this.currentTurn.phase === 'countdown') return
     this.update({ phase: 'countdown' })
     const song = this.drawSong()
+    this.currentSong = song
     const [snippetUrl] = await Promise.all([
       findSnippetUrl(song, this.dependencies.transport).catch(() => undefined),
       this.dependencies.clock.wait(COUNTDOWN_MILLISECONDS),
     ])
-    this.update(snippetUrl ? { phase: 'playing', snippetUrl } : { phase: 'idle' })
+    this.update(snippetUrl ? { phase: 'playing', snippetUrl, playback: 'running', take: 1 } : { phase: 'idle' })
+  }
+
+  pause(): void {
+    if (this.currentTurn.phase !== 'playing') return
+    this.update({ ...this.currentTurn, playback: 'paused' })
+  }
+
+  resume(): void {
+    if (this.currentTurn.phase !== 'playing' || this.currentTurn.playback !== 'paused') return
+    this.update({ ...this.currentTurn, playback: 'running' })
+  }
+
+  replay(): void {
+    if (this.currentTurn.phase !== 'playing') return
+    this.update({ ...this.currentTurn, playback: 'running', take: this.currentTurn.take + 1 })
+  }
+
+  reveal(): void {
+    if (this.currentTurn.phase !== 'playing' || !this.currentSong) return
+    const { artist, year, title } = this.currentSong
+    this.update({ phase: 'revealed', card: { artist, year, title } })
+  }
+
+  snippetEnded(): void {
+    if (this.currentTurn.phase !== 'playing') return
+    this.update({ ...this.currentTurn, playback: 'ended' })
   }
 
   private drawSong(): Song {
