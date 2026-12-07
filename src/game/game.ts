@@ -72,6 +72,10 @@ export class Game {
     return this.allDecks().map(({ id, name }) => ({ id, name, selected: !deselectedIds.includes(id) }))
   }
 
+  deckSongCount(deckId: string): number {
+    return this.allDecks().find(({ id }) => id === deckId)?.songs.length ?? 0
+  }
+
   setDeckSelected(deckId: string, selected: boolean): void {
     const deselectedIds = this.loadDeselectedDeckIds().filter((id) => id !== deckId)
     if (!selected) deselectedIds.push(deckId)
