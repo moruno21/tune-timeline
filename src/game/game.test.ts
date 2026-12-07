@@ -13,18 +13,18 @@ const SOLO_OR_GROUP = { id: 'solo-or-group', label: '¿Solista o grupo?' }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 
-function setup(random = fixedRandom(0)) {
+function setup(random = fixedRandom(0), storage = new InMemoryStorage()) {
   const transport = new FakeTransport()
   transport.respond(BOHEMIAN_RHAPSODY_SEARCH, itunesBohemianRhapsody)
   const clock = new FakeClock()
   const game = createGame({
     deckCsv: defaultDeckCsv,
     transport,
-    storage: new InMemoryStorage(),
+    storage,
     random,
     clock,
   })
-  return { game, clock }
+  return { game, clock, storage }
 }
 
 async function startPlaying(game: Game, clock: FakeClock) {
@@ -248,6 +248,66 @@ describe('Game', () => {
     game.nextSong()
 
     expect(game.turn).toEqual({ phase: 'spinning', category: SOLO_OR_GROUP })
+  })
+})
+
+describe('Difficulty', () => {
+  it('is Beginners on first launch', () => {
+    const { game } = setup()
+
+    expect(game.difficulty).toBe('beginners')
+  })
+
+  it.each([
+    [0, { id: 'title', label: 'Título' }],
+    [0.2, { id: 'exact-year', label: 'Año exacto' }],
+    [0.4, { id: 'artist', label: 'Artista' }],
+    [0.6, { id: 'decade', label: 'Década' }],
+    [0.99, { id: 'year-within-3', label: 'Año ±3' }],
+  ])('lands the Roulette on the Experts Category the random source picks (%s)', async (randomValue, category) => {
+    const { game } = setup(fixedRandom(randomValue))
+
+    game.setDifficulty('experts')
+    game.nextSong()
+
+    expect(game.difficulty).toBe('experts')
+    expect(game.turn).toEqual({ phase: 'spinning', category })
+  })
+
+  it('keeps the chosen Difficulty after the app is reloaded', async () => {
+    const firstSession = setup()
+    firstSession.game.setDifficulty('experts')
+
+    const { game } = setup(fixedRandom(0), firstSession.storage)
+    game.nextSong()
+
+    expect(game.difficulty).toBe('experts')
+    expect(game.turn).toEqual({ phase: 'spinning', category: { id: 'title', label: 'Título' } })
+  })
+
+  it('falls back to Beginners when the stored Difficulty is unreadable', () => {
+    const storage = new InMemoryStorage()
+    storage.set('temazo.difficulty', 'impossible')
+
+    const { game } = setup(fixedRandom(0), storage)
+
+    expect(game.difficulty).toBe('beginners')
+  })
+
+  it('keeps the current turn\'s Category when the Difficulty changes mid-turn and applies it from the next spin', async () => {
+    const { game, clock } = setup()
+    const turnStarted = game.nextSong()
+    await settle()
+
+    game.setDifficulty('experts')
+    await clock.run(6000)
+    await turnStarted
+    const categoryAfterChange = game.turn.phase === 'playing' ? game.turn.category : undefined
+    game.reveal()
+    game.nextSong()
+
+    expect(categoryAfterChange).toEqual(SOLO_OR_GROUP)
+    expect(game.turn).toEqual({ phase: 'spinning', category: { id: 'title', label: 'Título' } })
   })
 })
 
