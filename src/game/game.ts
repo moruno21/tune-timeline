@@ -9,6 +9,7 @@ export type Turn =
   | { phase: 'countdown' }
   | { phase: 'playing'; snippetUrl: string; playback: Playback; take: number }
   | { phase: 'revealed'; card: Card }
+  | { phase: 'exhausted' }
 
 export type Card = Pick<Song, 'artist' | 'year' | 'title'>
 
@@ -21,6 +22,7 @@ export type GameDependencies = {
 }
 
 const COUNTDOWN_MILLISECONDS = 3000
+const DRAW_ORDER_KEY = 'temazo.drawOrder'
 
 export function createGame(dependencies: GameDependencies): Game {
   return new Game(dependencies)
@@ -47,9 +49,13 @@ export class Game {
   }
 
   async nextSong(): Promise<void> {
-    if (this.currentTurn.phase === 'countdown') return
-    this.update({ phase: 'countdown' })
+    if (this.currentTurn.phase === 'countdown' || this.currentTurn.phase === 'exhausted') return
     const song = this.drawSong()
+    if (!song) {
+      this.update({ phase: 'exhausted' })
+      return
+    }
+    this.update({ phase: 'countdown' })
     this.currentSong = song
     const [snippetUrl] = await Promise.all([
       findSnippetUrl(song, this.dependencies.transport, this.dependencies.storage).catch(() => undefined),
@@ -79,17 +85,53 @@ export class Game {
     this.update({ phase: 'revealed', card: { artist, year, title } })
   }
 
+  reshuffle(): void {
+    this.saveDrawOrder(this.shuffledDeckIds())
+    if (this.currentTurn.phase === 'exhausted') this.update({ phase: 'idle' })
+  }
+
   snippetEnded(): void {
     if (this.currentTurn.phase !== 'playing') return
     this.update({ ...this.currentTurn, playback: 'ended' })
   }
 
-  private drawSong(): Song {
-    return this.deck[Math.floor(this.dependencies.random() * this.deck.length)]
+  private drawSong(): Song | undefined {
+    const [nextId, ...remainingIds] = this.loadDrawOrder()
+    if (nextId === undefined) return undefined
+    this.saveDrawOrder(remainingIds)
+    return this.deck.find((song) => song.spotifyId === nextId)
+  }
+
+  private loadDrawOrder(): string[] {
+    const stored = this.dependencies.storage.get(DRAW_ORDER_KEY)
+    const storedIds = parseDrawOrder(stored)
+    if (!storedIds) return this.shuffledDeckIds()
+    return storedIds.filter((spotifyId) => this.deck.some((song) => song.spotifyId === spotifyId))
+  }
+
+  private saveDrawOrder(spotifyIds: string[]): void {
+    this.dependencies.storage.set(DRAW_ORDER_KEY, JSON.stringify(spotifyIds))
+  }
+
+  private shuffledDeckIds(): string[] {
+    const pool = this.deck.map((song) => song.spotifyId)
+    const shuffled: string[] = []
+    while (pool.length > 0) shuffled.push(...pool.splice(Math.floor(this.dependencies.random() * pool.length), 1))
+    return shuffled
   }
 
   private update(turn: Turn): void {
     this.currentTurn = turn
     for (const listener of this.listeners) listener(turn)
+  }
+}
+
+function parseDrawOrder(stored: string | null): string[] | undefined {
+  if (stored === null) return undefined
+  try {
+    const parsed: unknown = JSON.parse(stored)
+    return Array.isArray(parsed) && parsed.every((id) => typeof id === 'string') ? parsed : undefined
+  } catch {
+    return undefined
   }
 }
