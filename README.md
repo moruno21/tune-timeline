@@ -47,3 +47,7 @@ Every pull request to `main` runs `.github/workflows/ci.yml` (typecheck, tests a
 Every push to `main` runs `.github/workflows/deploy.yml`, which type-checks, tests, builds and publishes `dist/` to GitHub Pages. The app is served at `https://moruno21.github.io/tune-timeline/`; the Vite `base` in `vite.config.ts` must match the repository name.
 
 One-time setup: in the repository settings, under **Pages**, set **Source** to **GitHub Actions**.
+
+## Installing and offline use
+
+The app is an installable PWA: `public/manifest.webmanifest` and the icons in `public/icons/` let players add it to the home screen. The production build emits `sw.js` (see `src/pwa/`), which precaches the app shell and the Default Deck so the installed app opens without network; Snippet lookups always go to the network. A build that changes any precached file gets a new cache version, so a deploy is picked up the next time the app opens online. Files added to `public/` must be listed in the `serviceWorker` plugin options in `vite.config.ts` to be available offline. The service worker only runs in production builds (`npm run build && npm run preview`).
