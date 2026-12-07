@@ -39,6 +39,7 @@
   let silentSongs = $state<Card[]>([])
   let difficulty = $state<Difficulty>(game.difficulty)
   let decks = $state(game.decks)
+  let decades = $state(game.decades)
   let allowedSongCount = $state(game.allowedSongCount)
   let startedTake: { snippetUrl: string; take: number } | undefined
 
@@ -88,12 +89,22 @@
 
   function refreshDecks() {
     decks = game.decks
+    decades = game.decades
     allowedSongCount = game.allowedSongCount
   }
 
   function toggleDeck(deckId: string, selected: boolean) {
     game.setDeckSelected(deckId, selected)
     refreshDecks()
+  }
+
+  function toggleDecade(decade: number, allowed: boolean) {
+    game.setDecadeAllowed(decade, allowed)
+    refreshDecks()
+  }
+
+  function decadeLabel(decade: number) {
+    return decade < 2000 ? `${decade % 100}s` : `${decade}s`
   }
 
   function reshuffleFromSettings() {
@@ -165,6 +176,14 @@
             </li>
           {/each}
         </ul>
+        <h2>Décadas</h2>
+        <div class="decades" role="group" aria-label="Décadas">
+          {#each decades as choice (choice.decade)}
+            <button aria-pressed={choice.allowed} onclick={() => toggleDecade(choice.decade, !choice.allowed)}>
+              {decadeLabel(choice.decade)}
+            </button>
+          {/each}
+        </div>
         <p class="notice">{allowedSongCount === 1 ? '1 canción' : `${allowedSongCount} canciones`}</p>
       </section>
       <div class="controls">
@@ -213,7 +232,7 @@
     <section class="home">
       <button class="next" onclick={startTurn} disabled={allowedSongCount === 0}>Siguiente canción</button>
       {#if allowedSongCount === 0}
-        <p class="notice">Elige al menos un mazo en Ajustes</p>
+        <p class="notice">Elige al menos un mazo y una década con canciones en Ajustes</p>
       {/if}
       <button class="link" onclick={openSettings}>Ajustes</button>
     </section>

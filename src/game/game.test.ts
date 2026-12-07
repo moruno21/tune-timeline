@@ -911,3 +911,121 @@ describe('Included Decks', () => {
     expect(game.turn).toEqual({ phase: 'idle' })
   })
 })
+
+const decadeDeckCsvOf = (...songs: [string, number][]) =>
+  ['type,url,top,center,bottom', ...songs.map(([letter, year]) => `song,,Song ${letter},${year},Artist ${letter}`)].join('\n')
+
+const DECADE_DECKS = [
+  { id: 'oldies', name: 'Oldies', csv: decadeDeckCsvOf(['A', 1961], ['B', 1972]) },
+  { id: 'modern', name: 'Modern', csv: decadeDeckCsvOf(['B', 1972], ['C', 1983], ['D', 1989]) },
+]
+
+function setupDecadeDecks(storage = new InMemoryStorage(), random = seededRandom(42)) {
+  const clock = new FakeClock()
+  const game = createGame({
+    includedDecks: DECADE_DECKS,
+    transport: smallDeckTransport(),
+    storage,
+    random,
+    clock,
+  })
+  return { game, clock, storage }
+}
+
+describe('Decade filter', () => {
+  it('lists every decade with a Song in the available Decks, all allowed on first launch', () => {
+    const { game } = setupDecadeDecks()
+    game.setDeckSelected('oldies', false)
+
+    expect(game.decades).toEqual([
+      { decade: 1960, allowed: true },
+      { decade: 1970, allowed: true },
+      { decade: 1980, allowed: true },
+    ])
+  })
+
+  it('draws only the Songs of the selected Decks released in an allowed decade', async () => {
+    const { game, clock } = setupDecadeDecks()
+
+    game.setDecadeAllowed(1970, false)
+
+    expect(game.decades).toEqual([
+      { decade: 1960, allowed: true },
+      { decade: 1970, allowed: false },
+      { decade: 1980, allowed: true },
+    ])
+    expect((await drawUntilExhausted(game, clock)).sort()).toEqual(['Song A', 'Song C', 'Song D'])
+  })
+
+  it('counts the Songs allowed by both the Deck selection and the Decade filter', () => {
+    const { game } = setupDecadeDecks()
+    const everything = game.allowedSongCount
+
+    game.setDecadeAllowed(1980, false)
+    const withoutEighties = game.allowedSongCount
+    game.setDeckSelected('modern', false)
+
+    expect([everything, withoutEighties, game.allowedSongCount]).toEqual([4, 2, 2])
+  })
+
+  it('keeps the filter after the app is reloaded', async () => {
+    const firstSession = setupDecadeDecks()
+    firstSession.game.setDecadeAllowed(1960, false)
+
+    const { game, clock } = setupDecadeDecks(firstSession.storage)
+
+    expect(game.decades.map(({ allowed }) => allowed)).toEqual([false, true, true])
+    expect((await drawUntilExhausted(game, clock)).sort()).toEqual(['Song B', 'Song C', 'Song D'])
+  })
+
+  it('shuffles the Songs of a newly allowed decade into the remaining draw order without bringing back drawn Songs', async () => {
+    const positionsOfSongA = new Set<number>()
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const { game, clock } = setupDecadeDecks(new InMemoryStorage(), seededRandom(seed))
+      game.setDecadeAllowed(1960, false)
+      game.reshuffle()
+      const firstTitle = await drawTitle(game, clock)
+      game.setDecadeAllowed(1960, true)
+      const remainingTitles = await drawUntilExhausted(game, clock)
+      expect([firstTitle, ...remainingTitles].sort()).toEqual(SMALL_DECK_TITLES)
+      positionsOfSongA.add(remainingTitles.indexOf('Song A'))
+    }
+
+    expect(positionsOfSongA.size).toBeGreaterThan(1)
+  })
+
+  it('never brings back a drawn Song when its decade is disallowed and allowed again mid-game', async () => {
+    const { game, clock } = setupDecadeDecks()
+    const firstTitle = await drawTitle(game, clock)
+
+    game.setDecadeAllowed(1960, false)
+    game.setDecadeAllowed(1970, false)
+    game.setDecadeAllowed(1980, false)
+    game.setDecadeAllowed(1960, true)
+    game.setDecadeAllowed(1970, true)
+    game.setDecadeAllowed(1980, true)
+
+    expect([firstTitle, ...(await drawUntilExhausted(game, clock))].sort()).toEqual(SMALL_DECK_TITLES)
+  })
+
+  it('stops drawing the Songs of a disallowed decade from the next turn, even once looked up ahead', async () => {
+    const { game, clock } = setupDecadeDecks(new InMemoryStorage(), fixedRandom(0.99))
+    await settle()
+
+    game.setDecadeAllowed(1980, false)
+
+    expect((await drawUntilExhausted(game, clock)).sort()).toEqual(['Song A', 'Song B'])
+  })
+
+  it('does not start a turn when the filter allows no Song', async () => {
+    const { game } = setupDecadeDecks()
+    game.setDeckSelected('oldies', false)
+    game.setDecadeAllowed(1970, false)
+    game.setDecadeAllowed(1980, false)
+
+    await game.nextSong()
+
+    expect(game.allowedSongCount).toBe(0)
+    expect(game.turn).toEqual({ phase: 'idle' })
+  })
+})
