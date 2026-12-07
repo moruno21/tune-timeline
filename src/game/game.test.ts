@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { FakeClock, FakeTransport, InMemoryStorage, fixedRandom, singleIncludedDeck } from './fakes'
 import itunesBohemianRhapsody from './fixtures/itunes-search-queen-bohemian-rhapsody.json'
-import { createGame, type Game, type Turn } from './game'
+import { createGame, IMPORTED_DECK_ID, type Game, type Turn } from './game'
 
 const BOHEMIAN_RHAPSODY_SEARCH =
   'https://itunes.apple.com/search?term=Queen+Bohemian+Rhapsody&country=ES&entity=song&limit=10'
@@ -495,7 +495,7 @@ function setupDeck(deckCsv: string, transport = smallDeckTransport()) {
     random: seededRandom(42),
     clock,
   })
-  game.importDeck(deckCsv)
+  game.importDeck(deckCsv, 'deck.csv')
   return { game, clock }
 }
 
@@ -644,13 +644,13 @@ const IMPORTED_DECK_CD_CSV = `type,url,top,center,bottom
 song,https://open.spotify.com/track/CCCCCCCCCCCCCCCCCCCCCC,Song C,1983,Artist C
 song,https://open.spotify.com/track/DDDDDDDDDDDDDDDDDDDDDD,Song D,1994,Artist D`
 
-function setupWithIncludedDeckAB(storage = new InMemoryStorage()) {
+function setupWithIncludedDeckAB(storage = new InMemoryStorage(), random = seededRandom(42)) {
   const clock = new FakeClock()
   const game = createGame({
     includedDecks: singleIncludedDeck(INCLUDED_DECK_AB_CSV),
     transport: smallDeckTransport(),
     storage,
-    random: seededRandom(42),
+    random,
     clock,
   })
   return { game, clock, storage }
@@ -669,31 +669,85 @@ async function drawUntilExhausted(game: Game, clock: FakeClock): Promise<(string
 }
 
 describe('Imported Deck', () => {
-  it('draws Songs from the imported Deck only', async () => {
+  it('adds the imported CSV as one more Deck named after its file, selected alongside the Included Decks', () => {
+    const { game } = setupWithIncludedDeckAB()
+
+    game.importDeck(IMPORTED_DECK_CD_CSV, 'Mis temazos.csv')
+
+    expect(game.decks).toEqual([
+      { id: 'deck', name: 'Mazo', selected: true },
+      { id: IMPORTED_DECK_ID, name: 'Mis temazos', selected: true },
+    ])
+    expect(game.allowedSongCount).toBe(4)
+  })
+
+  it('draws from the Included Decks and the imported Deck together', async () => {
     const { game, clock } = setupWithIncludedDeckAB()
 
-    game.importDeck(IMPORTED_DECK_CD_CSV)
+    game.importDeck(IMPORTED_DECK_CD_CSV, 'cd.csv')
 
+    expect((await drawUntilExhausted(game, clock)).sort()).toEqual(['Song A', 'Song B', 'Song C', 'Song D'])
+  })
+
+  it('keeps the selection of the Included Decks when a CSV is imported', async () => {
+    const { game, clock } = setupWithIncludedDeckAB()
+    game.setDeckSelected('deck', false)
+
+    game.importDeck(IMPORTED_DECK_CD_CSV, 'cd.csv')
+
+    expect(game.decks.map(({ selected }) => selected)).toEqual([false, true])
     expect((await drawUntilExhausted(game, clock)).sort()).toEqual(['Song C', 'Song D'])
   })
 
-  it('keeps drawing from the imported Deck after the app is reloaded', async () => {
+  it('keeps the imported Deck and its selection after the app is reloaded', async () => {
     const firstSession = setupWithIncludedDeckAB()
-    firstSession.game.importDeck(IMPORTED_DECK_CD_CSV)
+    firstSession.game.importDeck(IMPORTED_DECK_CD_CSV, 'cd.csv')
+    firstSession.game.setDeckSelected('deck', false)
     const firstTitle = await drawTitle(firstSession.game, firstSession.clock)
     const { game, clock } = setupWithIncludedDeckAB(firstSession.storage)
 
     const titlesAfterReload = await drawUntilExhausted(game, clock)
 
+    expect(game.decks).toEqual([
+      { id: 'deck', name: 'Mazo', selected: false },
+      { id: IMPORTED_DECK_ID, name: 'cd', selected: true },
+    ])
     expect([firstTitle, ...titlesAfterReload].sort()).toEqual(['Song C', 'Song D'])
+  })
+
+  it('stops drawing the imported Deck once it is deselected, also after the app is reloaded', async () => {
+    const firstSession = setupWithIncludedDeckAB()
+    firstSession.game.importDeck(IMPORTED_DECK_CD_CSV, 'cd.csv')
+
+    firstSession.game.setDeckSelected(IMPORTED_DECK_ID, false)
+    const { game, clock } = setupWithIncludedDeckAB(firstSession.storage)
+
+    expect(game.decks.map(({ selected }) => selected)).toEqual([true, false])
+    expect((await drawUntilExhausted(game, clock)).sort()).toEqual(['Song A', 'Song B'])
+  })
+
+  it('selects a newly imported Deck even when the previous one was deselected', () => {
+    const { game } = setupWithIncludedDeckAB()
+    game.importDeck(IMPORTED_DECK_CD_CSV, 'cd.csv')
+    game.setDeckSelected(IMPORTED_DECK_ID, false)
+
+    game.importDeck(IMPORTED_DECK_CD_CSV, 'otra vez.csv')
+
+    expect(game.decks).toEqual([
+      { id: 'deck', name: 'Mazo', selected: true },
+      { id: IMPORTED_DECK_ID, name: 'otra vez', selected: true },
+    ])
   })
 
   it('reports the rejected rows of the imported CSV, also after the app is reloaded', () => {
     const { game, storage } = setupWithIncludedDeckAB()
 
-    game.importDeck(`type,url,top,center,bottom
+    game.importDeck(
+      `type,url,top,center,bottom
 song,https://open.spotify.com/track/CCCCCCCCCCCCCCCCCCCCCC,Song C,1983,Artist C
-song,https://open.spotify.com/track/DDDDDDDDDDDDDDDDDDDDDD,Song D,199x,Artist D`)
+song,https://open.spotify.com/track/DDDDDDDDDDDDDDDDDDDDDD,Song D,199x,Artist D`,
+      'cd.csv',
+    )
     const reloaded = setupWithIncludedDeckAB(storage)
 
     const expectedRejectedRows = [
@@ -707,21 +761,24 @@ song,https://open.spotify.com/track/DDDDDDDDDDDDDDDDDDDDDD,Song D,199x,Artist D`
     expect(reloaded.game.rejectedRows).toEqual(expectedRejectedRows)
   })
 
-  it('draws from the Included Decks again on "Volver a los mazos incluidos", also after the app is reloaded', async () => {
-    const firstSession = setupWithIncludedDeckAB()
-    firstSession.game.importDeck(IMPORTED_DECK_CD_CSV)
+  it('removes the imported Deck from settings and stops drawing its Songs from the next turn, also after a reload', async () => {
+    const firstSession = setupWithIncludedDeckAB(new InMemoryStorage(), fixedRandom(0.99))
+    firstSession.game.importDeck(IMPORTED_DECK_CD_CSV, 'cd.csv')
+    await settle()
 
-    firstSession.game.useIncludedDecks()
-    const { game, clock } = setupWithIncludedDeckAB(firstSession.storage)
+    firstSession.game.removeImportedDeck()
+    const reloaded = setupWithIncludedDeckAB(firstSession.storage)
 
+    expect(firstSession.game.decks).toEqual([{ id: 'deck', name: 'Mazo', selected: true }])
     expect(firstSession.game.rejectedRows).toEqual([])
-    expect((await drawUntilExhausted(game, clock)).sort()).toEqual(['Song A', 'Song B'])
+    expect(reloaded.game.decks).toEqual([{ id: 'deck', name: 'Mazo', selected: true }])
+    expect((await drawUntilExhausted(firstSession.game, firstSession.clock)).sort()).toEqual(['Song A', 'Song B'])
   })
 
-  it('looks up the next Snippet from the new Deck right after a Deck change', async () => {
+  it('looks up the next Snippet again right after a Deck is imported', async () => {
     const transport = smallDeckTransport()
     const game = createGame({
-      includedDecks: singleIncludedDeck(INCLUDED_DECK_AB_CSV),
+      includedDecks: [],
       transport,
       storage: new InMemoryStorage(),
       random: seededRandom(42),
@@ -730,8 +787,11 @@ song,https://open.spotify.com/track/DDDDDDDDDDDDDDDDDDDDDD,Song D,199x,Artist D`
     await settle()
     const requestsBeforeImport = transport.requests.length
 
-    game.importDeck(`type,url,top,center,bottom
-song,https://open.spotify.com/track/CCCCCCCCCCCCCCCCCCCCCC,Song C,1983,Artist C`)
+    game.importDeck(
+      `type,url,top,center,bottom
+song,https://open.spotify.com/track/CCCCCCCCCCCCCCCCCCCCCC,Song C,1983,Artist C`,
+      'c.csv',
+    )
     await settle()
 
     expect(transport.requests.slice(requestsBeforeImport)).toEqual([
@@ -739,34 +799,41 @@ song,https://open.spotify.com/track/CCCCCCCCCCCCCCCCCCCCCC,Song C,1983,Artist C`
     ])
   })
 
-  it('keeps the current Deck and draw order when the imported CSV has no valid Song', async () => {
+  it('keeps the current Decks and draw order when the imported CSV has no valid Song', async () => {
     const firstSession = setupWithIncludedDeckAB()
     const firstTitle = await drawTitle(firstSession.game, firstSession.clock)
 
-    const imported = firstSession.game.importDeck(`not,a,deck
-song,https://example.com/not-spotify,Broken Song,1970,Broken Artist`)
+    const imported = firstSession.game.importDeck(
+      `not,a,deck
+song,https://example.com/not-spotify,Broken Song,1970,Broken Artist`,
+      'broken.csv',
+    )
     const { game, clock } = setupWithIncludedDeckAB(firstSession.storage)
 
     expect(imported).toBe(false)
+    expect(game.decks).toEqual([{ id: 'deck', name: 'Mazo', selected: true }])
     expect([firstTitle, ...(await drawUntilExhausted(game, clock))].sort()).toEqual(['Song A', 'Song B'])
   })
 
-  it('starts a fresh draw order of the Included Decks on "Volver a los mazos incluidos" mid-Deck', async () => {
+  it('keeps drawn Songs drawn and shuffles the imported ones into the remaining order mid-game', async () => {
     const { game, clock } = setupWithIncludedDeckAB()
-    await drawTitle(game, clock)
-    game.importDeck(IMPORTED_DECK_CD_CSV)
-    await drawTitle(game, clock)
+    const firstTitle = await drawTitle(game, clock)
 
-    game.useIncludedDecks()
+    game.importDeck(IMPORTED_DECK_CD_CSV, 'cd.csv')
 
-    expect((await drawUntilExhausted(game, clock)).sort()).toEqual(['Song A', 'Song B'])
+    expect([firstTitle, ...(await drawUntilExhausted(game, clock))].sort()).toEqual([
+      'Song A',
+      'Song B',
+      'Song C',
+      'Song D',
+    ])
   })
 
-  it('goes back home with a fresh draw order when a Deck is imported from the exhausted screen', async () => {
+  it('goes back home to draw the imported Songs when a Deck is imported from the exhausted screen', async () => {
     const { game, clock } = setupWithIncludedDeckAB()
     await drawUntilExhausted(game, clock)
 
-    game.importDeck(IMPORTED_DECK_CD_CSV)
+    game.importDeck(IMPORTED_DECK_CD_CSV, 'cd.csv')
 
     expect(game.turn).toEqual({ phase: 'idle' })
     expect((await drawUntilExhausted(game, clock)).sort()).toEqual(['Song C', 'Song D'])

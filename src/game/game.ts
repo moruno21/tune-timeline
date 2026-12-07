@@ -36,6 +36,9 @@ const SILENT_SONGS_KEY = 'temazo.silentSongIds'
 const LEGACY_SPOTIFY_ID_KEYS = ['temazo.drawOrder', 'temazo.silentSongs']
 const DIFFICULTY_KEY = 'temazo.difficulty'
 const DESELECTED_DECKS_KEY = 'temazo.deselectedDeckIds'
+const IMPORTED_DECK_FALLBACK_NAME = 'Mazo importado'
+
+export const IMPORTED_DECK_ID = 'imported'
 
 export function createGame(dependencies: GameDependencies): Game {
   return new Game(dependencies)
@@ -44,16 +47,16 @@ export function createGame(dependencies: GameDependencies): Game {
 export class Game {
   private currentTurn: Turn = { phase: 'idle' }
   private currentSong: Song | undefined
-  private readonly includedDecks: { id: string; name: string; songs: Song[] }[]
-  private importedDeck: ParsedDeck | undefined
+  private readonly includedDecks: PlayableDeck[]
+  private importedDeck: (PlayableDeck & Pick<ParsedDeck, 'rejectedRows'>) | undefined
   private readonly listeners = new Set<(turn: Turn) => void>()
   private upcoming: Promise<Upcoming | undefined> | undefined
 
   constructor(private readonly dependencies: GameDependencies) {
     for (const legacyKey of LEGACY_SPOTIFY_ID_KEYS) dependencies.storage.remove(legacyKey)
     this.includedDecks = dependencies.includedDecks.map(({ id, name, csv }) => ({ id, name, songs: parseDeck(csv).songs }))
-    const importedCsv = dependencies.storage.get(IMPORTED_DECK_KEY)
-    this.importedDeck = importedCsv === null ? undefined : parseDeck(importedCsv)
+    const storedImport = parseStoredImport(dependencies.storage.get(IMPORTED_DECK_KEY))
+    this.importedDeck = storedImport && importedDeckOf(storedImport)
     this.prefetch()
   }
 
@@ -63,7 +66,7 @@ export class Game {
 
   get decks(): DeckChoice[] {
     const deselectedIds = this.loadDeselectedDeckIds()
-    return this.includedDecks.map(({ id, name }) => ({ id, name, selected: !deselectedIds.includes(id) }))
+    return this.allDecks().map(({ id, name }) => ({ id, name, selected: !deselectedIds.includes(id) }))
   }
 
   setDeckSelected(deckId: string, selected: boolean): void {
@@ -195,19 +198,20 @@ export class Game {
     if (this.currentTurn.phase === 'exhausted') this.update({ phase: 'idle' })
   }
 
-  importDeck(deckCsv: string): boolean {
-    const parsedDeck = parseDeck(deckCsv)
-    if (parsedDeck.songs.length === 0) return false
-    this.dependencies.storage.set(IMPORTED_DECK_KEY, deckCsv)
-    this.importedDeck = parsedDeck
-    this.reshuffle()
+  importDeck(deckCsv: string, fileName: string): boolean {
+    const importedDeck = importedDeckOf({ name: deckNameOf(fileName), csv: deckCsv })
+    if (importedDeck.songs.length === 0) return false
+    this.dependencies.storage.set(IMPORTED_DECK_KEY, JSON.stringify({ name: importedDeck.name, csv: deckCsv }))
+    this.importedDeck = importedDeck
+    this.setDeckSelected(IMPORTED_DECK_ID, true)
+    if (this.currentTurn.phase === 'exhausted') this.update({ phase: 'idle' })
     return true
   }
 
-  useIncludedDecks(): void {
+  removeImportedDeck(): void {
     this.dependencies.storage.remove(IMPORTED_DECK_KEY)
     this.importedDeck = undefined
-    this.reshuffle()
+    this.setDeckSelected(IMPORTED_DECK_ID, true)
   }
 
   snippetEnded(): void {
@@ -215,14 +219,17 @@ export class Game {
     this.update({ ...this.currentTurn, playback: 'ended' })
   }
 
+  private allDecks(): PlayableDeck[] {
+    return this.importedDeck ? [...this.includedDecks, this.importedDeck] : this.includedDecks
+  }
+
   private availableSongs(): Song[] {
-    return this.importedDeck?.songs ?? uniqueSongs(this.includedDecks.flatMap(({ songs }) => songs))
+    return uniqueSongs(this.allDecks().flatMap(({ songs }) => songs))
   }
 
   private pool(): Song[] {
-    if (this.importedDeck) return this.importedDeck.songs
     const deselectedIds = this.loadDeselectedDeckIds()
-    return uniqueSongs(this.includedDecks.filter(({ id }) => !deselectedIds.includes(id)).flatMap(({ songs }) => songs))
+    return uniqueSongs(this.allDecks().filter(({ id }) => !deselectedIds.includes(id)).flatMap(({ songs }) => songs))
   }
 
   private poolIds(): string[] {
@@ -286,6 +293,32 @@ export class Game {
 }
 
 type StoredDrawOrder = { deck: string[]; remaining: string[] }
+
+type PlayableDeck = { id: string; name: string; songs: Song[] }
+
+type StoredImport = { name: string; csv: string }
+
+function importedDeckOf({ name, csv }: StoredImport): PlayableDeck & Pick<ParsedDeck, 'rejectedRows'> {
+  return { id: IMPORTED_DECK_ID, name, ...parseDeck(csv) }
+}
+
+function deckNameOf(fileName: string): string {
+  return fileName.replace(/\.csv$/i, '').trim() || IMPORTED_DECK_FALLBACK_NAME
+}
+
+function parseStoredImport(stored: string | null): StoredImport | undefined {
+  if (stored === null) return undefined
+  try {
+    const parsed: unknown = JSON.parse(stored)
+    if (typeof parsed === 'object' && parsed !== null) {
+      const { name, csv } = parsed as Record<string, unknown>
+      if (typeof name === 'string' && typeof csv === 'string') return { name, csv }
+    }
+  } catch {
+    return { name: IMPORTED_DECK_FALLBACK_NAME, csv: stored }
+  }
+  return undefined
+}
 
 function uniqueSongs(songs: Song[]): Song[] {
   return [...songsByIdOf(songs).values()]

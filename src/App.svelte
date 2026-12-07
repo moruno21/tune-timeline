@@ -3,7 +3,7 @@
   import { fetchTransport, localStorageStorage, mathRandom, realClock } from './browser-dependencies'
   import { CATEGORIES_BY_DIFFICULTY, type Difficulty } from './game/categories'
   import type { RejectionReason } from './game/deck'
-  import { createGame, type Card, type Turn } from './game/game'
+  import { createGame, IMPORTED_DECK_ID, type Card, type Turn } from './game/game'
   import { INCLUDED_DECKS } from './game/included-decks'
   import Equalizer from './Equalizer.svelte'
   import { hideSongFromSystem } from './no-spoilers'
@@ -106,7 +106,7 @@
     const file = input.files?.[0]
     if (!file) return
     try {
-      settingsNotice = game.importDeck(await file.text())
+      settingsNotice = game.importDeck(await file.text(), file.name)
         ? `Mazo importado: ${file.name}`
         : 'El CSV no tiene ninguna canción válida'
     } catch {
@@ -118,12 +118,12 @@
     refreshDecks()
   }
 
-  function useIncludedDecksFromSettings() {
-    game.useIncludedDecks()
+  function removeImportedDeckFromSettings() {
+    game.removeImportedDeck()
     rejectedRows = game.rejectedRows
     silentSongs = game.silentSongs
     refreshDecks()
-    settingsNotice = 'Mazos incluidos restaurados'
+    settingsNotice = 'Mazo importado eliminado'
   }
 
   function startTurn() {
@@ -162,6 +162,9 @@
                 />
                 {deck.name}
               </label>
+              {#if deck.id === IMPORTED_DECK_ID}
+                <button class="link" aria-label={`Eliminar el mazo ${deck.name}`} onclick={removeImportedDeckFromSettings}>Eliminar</button>
+              {/if}
             </li>
           {/each}
         </ul>
@@ -172,7 +175,6 @@
           Importar CSV
           <input type="file" accept=".csv,text/csv" onchange={importDeckFromFile} />
         </label>
-        <button onclick={useIncludedDecksFromSettings}>Volver a los mazos incluidos</button>
         <button onclick={reshuffleFromSettings}>Barajar de nuevo</button>
         {#if settingsNotice}
           <p class="notice">{settingsNotice}</p>
