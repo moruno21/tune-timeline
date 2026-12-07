@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import defaultDeckCsv from './default-deck.csv?raw'
-import { FakeClock, FakeTransport, InMemoryStorage, fixedRandom } from './fakes'
+import { FakeClock, FakeTransport, InMemoryStorage, fixedRandom, singleIncludedDeck } from './fakes'
 import itunesBohemianRhapsody from './fixtures/itunes-search-queen-bohemian-rhapsody.json'
 import { createGame, type Game, type Turn } from './game'
 
@@ -8,6 +7,10 @@ const BOHEMIAN_RHAPSODY_SEARCH =
   'https://itunes.apple.com/search?term=Queen+Bohemian+Rhapsody&country=ES&entity=song&limit=10'
 const BOHEMIAN_RHAPSODY_SNIPPET =
   'https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/44/10/de/4410de9b-4b10-c763-baf8-c4911c032248/mzaf_3700911105004619705.plus.aac.p.m4a'
+
+const QUEEN_DECK_CSV = `type,url,top,center,bottom
+song,https://open.spotify.com/track/4u7EnebtmKWzUH433cf5Qv,Bohemian Rhapsody,1975,Queen
+song,https://open.spotify.com/track/5ChkMS8OtdzJeqyybCc9R5,Billie Jean,1982,Michael Jackson`
 
 const SOLO_OR_GROUP = { id: 'solo-or-group', label: '¿Solista o grupo?' }
 
@@ -18,7 +21,7 @@ function setup(random = fixedRandom(0), storage = new InMemoryStorage()) {
   transport.respond(BOHEMIAN_RHAPSODY_SEARCH, itunesBohemianRhapsody)
   const clock = new FakeClock()
   const game = createGame({
-    deckCsv: defaultDeckCsv,
+    includedDecks: singleIncludedDeck(QUEEN_DECK_CSV),
     transport,
     storage,
     random,
@@ -64,7 +67,7 @@ describe('Game', () => {
     expect(game.turn).toEqual({ phase: 'countdown', category: SOLO_OR_GROUP })
   })
 
-  it('plays the Snippet of a Default Deck Song found on iTunes once the spin and the 3-second countdown end', async () => {
+  it('plays the Snippet of a Song found on iTunes once the spin and the 3-second countdown end', async () => {
     const { game, clock } = setup()
 
     game.nextSong()
@@ -216,7 +219,7 @@ describe('Game', () => {
   it('shows the no-connection state when no provider can be reached', async () => {
     const clock = new FakeClock()
     const game = createGame({
-      deckCsv: defaultDeckCsv,
+      includedDecks: singleIncludedDeck(QUEEN_DECK_CSV),
       transport: new FakeTransport(),
       storage: new InMemoryStorage(),
       random: fixedRandom(0),
@@ -234,7 +237,7 @@ describe('Game', () => {
     const transport = new FakeTransport()
     const clock = new FakeClock()
     const game = createGame({
-      deckCsv: defaultDeckCsv,
+      includedDecks: singleIncludedDeck(QUEEN_DECK_CSV),
       transport,
       storage: new InMemoryStorage(),
       random: fixedRandom(0),
@@ -352,7 +355,7 @@ function seededRandom(seed: number) {
 
 function setupSmallDeck(storage = new InMemoryStorage(), random = seededRandom(42)) {
   const clock = new FakeClock()
-  const game = createGame({ deckCsv: SMALL_DECK_CSV, transport: smallDeckTransport(), storage, random, clock })
+  const game = createGame({ includedDecks: singleIncludedDeck(SMALL_DECK_CSV), transport: smallDeckTransport(), storage, random, clock })
   return { game, clock, storage }
 }
 
@@ -444,8 +447,8 @@ describe('Draw order', () => {
     const firstSession = setupSmallDeck()
     const clock = new FakeClock()
     const game = createGame({
-      deckCsv: `type,url,top,center,bottom
-song,,Song B,1972,Artist B`,
+      includedDecks: singleIncludedDeck(`type,url,top,center,bottom
+song,,Song B,1972,Artist B`),
       transport: smallDeckTransport(),
       storage: firstSession.storage,
       random: seededRandom(7),
@@ -486,12 +489,13 @@ song,,Song B,1972,Artist B`,
 function setupDeck(deckCsv: string, transport = smallDeckTransport()) {
   const clock = new FakeClock()
   const game = createGame({
-    deckCsv,
+    includedDecks: [],
     transport,
     storage: new InMemoryStorage(),
     random: seededRandom(42),
     clock,
   })
+  game.importDeck(deckCsv)
   return { game, clock }
 }
 
@@ -632,7 +636,7 @@ song,https://open.spotify.com/track/AAAAAAAAAAAAAAAAAAAAAA,"Hello, ""Goodbye""",
   })
 })
 
-const DEFAULT_DECK_AB_CSV = `type,url,top,center,bottom
+const INCLUDED_DECK_AB_CSV = `type,url,top,center,bottom
 song,https://open.spotify.com/track/AAAAAAAAAAAAAAAAAAAAAA,Song A,1961,Artist A
 song,https://open.spotify.com/track/BBBBBBBBBBBBBBBBBBBBBB,Song B,1972,Artist B`
 
@@ -640,10 +644,10 @@ const IMPORTED_DECK_CD_CSV = `type,url,top,center,bottom
 song,https://open.spotify.com/track/CCCCCCCCCCCCCCCCCCCCCC,Song C,1983,Artist C
 song,https://open.spotify.com/track/DDDDDDDDDDDDDDDDDDDDDD,Song D,1994,Artist D`
 
-function setupWithDefaultDeckAB(storage = new InMemoryStorage()) {
+function setupWithIncludedDeckAB(storage = new InMemoryStorage()) {
   const clock = new FakeClock()
   const game = createGame({
-    deckCsv: DEFAULT_DECK_AB_CSV,
+    includedDecks: singleIncludedDeck(INCLUDED_DECK_AB_CSV),
     transport: smallDeckTransport(),
     storage,
     random: seededRandom(42),
@@ -666,7 +670,7 @@ async function drawUntilExhausted(game: Game, clock: FakeClock): Promise<(string
 
 describe('Imported Deck', () => {
   it('draws Songs from the imported Deck only', async () => {
-    const { game, clock } = setupWithDefaultDeckAB()
+    const { game, clock } = setupWithIncludedDeckAB()
 
     game.importDeck(IMPORTED_DECK_CD_CSV)
 
@@ -674,10 +678,10 @@ describe('Imported Deck', () => {
   })
 
   it('keeps drawing from the imported Deck after the app is reloaded', async () => {
-    const firstSession = setupWithDefaultDeckAB()
+    const firstSession = setupWithIncludedDeckAB()
     firstSession.game.importDeck(IMPORTED_DECK_CD_CSV)
     const firstTitle = await drawTitle(firstSession.game, firstSession.clock)
-    const { game, clock } = setupWithDefaultDeckAB(firstSession.storage)
+    const { game, clock } = setupWithIncludedDeckAB(firstSession.storage)
 
     const titlesAfterReload = await drawUntilExhausted(game, clock)
 
@@ -685,12 +689,12 @@ describe('Imported Deck', () => {
   })
 
   it('reports the rejected rows of the imported CSV, also after the app is reloaded', () => {
-    const { game, storage } = setupWithDefaultDeckAB()
+    const { game, storage } = setupWithIncludedDeckAB()
 
     game.importDeck(`type,url,top,center,bottom
 song,https://open.spotify.com/track/CCCCCCCCCCCCCCCCCCCCCC,Song C,1983,Artist C
 song,https://open.spotify.com/track/DDDDDDDDDDDDDDDDDDDDDD,Song D,199x,Artist D`)
-    const reloaded = setupWithDefaultDeckAB(storage)
+    const reloaded = setupWithIncludedDeckAB(storage)
 
     const expectedRejectedRows = [
       {
@@ -703,12 +707,12 @@ song,https://open.spotify.com/track/DDDDDDDDDDDDDDDDDDDDDD,Song D,199x,Artist D`
     expect(reloaded.game.rejectedRows).toEqual(expectedRejectedRows)
   })
 
-  it('draws from the Default Deck again on "Volver al mazo por defecto", also after the app is reloaded', async () => {
-    const firstSession = setupWithDefaultDeckAB()
+  it('draws from the Included Decks again on "Volver a los mazos incluidos", also after the app is reloaded', async () => {
+    const firstSession = setupWithIncludedDeckAB()
     firstSession.game.importDeck(IMPORTED_DECK_CD_CSV)
 
-    firstSession.game.useDefaultDeck()
-    const { game, clock } = setupWithDefaultDeckAB(firstSession.storage)
+    firstSession.game.useIncludedDecks()
+    const { game, clock } = setupWithIncludedDeckAB(firstSession.storage)
 
     expect(firstSession.game.rejectedRows).toEqual([])
     expect((await drawUntilExhausted(game, clock)).sort()).toEqual(['Song A', 'Song B'])
@@ -717,7 +721,7 @@ song,https://open.spotify.com/track/DDDDDDDDDDDDDDDDDDDDDD,Song D,199x,Artist D`
   it('looks up the next Snippet from the new Deck right after a Deck change', async () => {
     const transport = smallDeckTransport()
     const game = createGame({
-      deckCsv: DEFAULT_DECK_AB_CSV,
+      includedDecks: singleIncludedDeck(INCLUDED_DECK_AB_CSV),
       transport,
       storage: new InMemoryStorage(),
       random: seededRandom(42),
@@ -736,30 +740,30 @@ song,https://open.spotify.com/track/CCCCCCCCCCCCCCCCCCCCCC,Song C,1983,Artist C`
   })
 
   it('keeps the current Deck and draw order when the imported CSV has no valid Song', async () => {
-    const firstSession = setupWithDefaultDeckAB()
+    const firstSession = setupWithIncludedDeckAB()
     const firstTitle = await drawTitle(firstSession.game, firstSession.clock)
 
     const imported = firstSession.game.importDeck(`not,a,deck
 song,https://example.com/not-spotify,Broken Song,1970,Broken Artist`)
-    const { game, clock } = setupWithDefaultDeckAB(firstSession.storage)
+    const { game, clock } = setupWithIncludedDeckAB(firstSession.storage)
 
     expect(imported).toBe(false)
     expect([firstTitle, ...(await drawUntilExhausted(game, clock))].sort()).toEqual(['Song A', 'Song B'])
   })
 
-  it('starts a fresh draw order of the whole Default Deck on "Volver al mazo por defecto" mid-Deck', async () => {
-    const { game, clock } = setupWithDefaultDeckAB()
+  it('starts a fresh draw order of the Included Decks on "Volver a los mazos incluidos" mid-Deck', async () => {
+    const { game, clock } = setupWithIncludedDeckAB()
     await drawTitle(game, clock)
     game.importDeck(IMPORTED_DECK_CD_CSV)
     await drawTitle(game, clock)
 
-    game.useDefaultDeck()
+    game.useIncludedDecks()
 
     expect((await drawUntilExhausted(game, clock)).sort()).toEqual(['Song A', 'Song B'])
   })
 
   it('goes back home with a fresh draw order when a Deck is imported from the exhausted screen', async () => {
-    const { game, clock } = setupWithDefaultDeckAB()
+    const { game, clock } = setupWithIncludedDeckAB()
     await drawUntilExhausted(game, clock)
 
     game.importDeck(IMPORTED_DECK_CD_CSV)
@@ -769,11 +773,11 @@ song,https://example.com/not-spotify,Broken Song,1970,Broken Artist`)
   })
 
   it('adds Songs new to the Deck to a stored draw order without bringing back drawn Songs', async () => {
-    const firstSession = setupWithDefaultDeckAB()
+    const firstSession = setupWithIncludedDeckAB()
     const firstTitle = await drawTitle(firstSession.game, firstSession.clock)
     const clock = new FakeClock()
     const game = createGame({
-      deckCsv: `${DEFAULT_DECK_AB_CSV}\nsong,https://open.spotify.com/track/CCCCCCCCCCCCCCCCCCCCCC,Song C,1983,Artist C`,
+      includedDecks: singleIncludedDeck(`${INCLUDED_DECK_AB_CSV}\nsong,https://open.spotify.com/track/CCCCCCCCCCCCCCCCCCCCCC,Song C,1983,Artist C`),
       transport: smallDeckTransport(),
       storage: firstSession.storage,
       random: seededRandom(7),
@@ -783,5 +787,127 @@ song,https://example.com/not-spotify,Broken Song,1970,Broken Artist`)
     const titlesAfterUpdate = await drawUntilExhausted(game, clock)
 
     expect([firstTitle, ...titlesAfterUpdate].sort()).toEqual(['Song A', 'Song B', 'Song C'])
+  })
+})
+
+const deckCsvOf = (...letters: string[]) =>
+  ['type,url,top,center,bottom', ...letters.map((letter) => `song,,Song ${letter},1990,Artist ${letter}`)].join('\n')
+
+const THREE_INCLUDED_DECKS = [
+  { id: 'pop', name: 'Pop', csv: deckCsvOf('A', 'B') },
+  { id: 'rock', name: 'Rock', csv: deckCsvOf('B', 'C') },
+  { id: 'latin', name: 'Latino', csv: deckCsvOf('D') },
+]
+
+function setupThreeDecks(storage = new InMemoryStorage(), random = seededRandom(42)) {
+  const clock = new FakeClock()
+  const game = createGame({
+    includedDecks: THREE_INCLUDED_DECKS,
+    transport: smallDeckTransport(),
+    storage,
+    random,
+    clock,
+  })
+  return { game, clock, storage }
+}
+
+describe('Included Decks', () => {
+  it('lists every Included Deck by name, all selected on first launch', () => {
+    const { game } = setupThreeDecks()
+
+    expect(game.decks).toEqual([
+      { id: 'pop', name: 'Pop', selected: true },
+      { id: 'rock', name: 'Rock', selected: true },
+      { id: 'latin', name: 'Latino', selected: true },
+    ])
+  })
+
+  it('counts the Songs the selection allows, once each when two selected Decks share a Song', () => {
+    const { game } = setupThreeDecks()
+    const allDecks = game.allowedSongCount
+
+    game.setDeckSelected('latin', false)
+    const popAndRock = game.allowedSongCount
+    game.setDeckSelected('pop', false)
+
+    expect([allDecks, popAndRock, game.allowedSongCount]).toEqual([4, 3, 2])
+  })
+
+  it('draws only from the selected Decks, a Song shared by two of them once', async () => {
+    const { game, clock } = setupThreeDecks()
+
+    game.setDeckSelected('latin', false)
+
+    expect((await drawUntilExhausted(game, clock)).sort()).toEqual(['Song A', 'Song B', 'Song C'])
+  })
+
+  it('keeps the selection after the app is reloaded', async () => {
+    const firstSession = setupThreeDecks()
+    firstSession.game.setDeckSelected('rock', false)
+
+    const { game, clock } = setupThreeDecks(firstSession.storage)
+
+    expect(game.decks.map(({ selected }) => selected)).toEqual([true, false, true])
+    expect((await drawUntilExhausted(game, clock)).sort()).toEqual(['Song A', 'Song B', 'Song D'])
+  })
+
+  it('never brings back a drawn Song when its Deck is deselected and selected again mid-game', async () => {
+    const { game, clock } = setupThreeDecks()
+    game.setDeckSelected('rock', false)
+    game.setDeckSelected('latin', false)
+    const firstTitle = await drawTitle(game, clock)
+
+    game.setDeckSelected('pop', false)
+    game.setDeckSelected('rock', true)
+    const rockTitles = await drawTitles(game, clock, 1)
+    game.setDeckSelected('pop', true)
+    game.setDeckSelected('latin', true)
+    const remainingTitles = await drawUntilExhausted(game, clock)
+
+    expect([firstTitle, ...rockTitles, ...remainingTitles].sort()).toEqual(SMALL_DECK_TITLES)
+  })
+
+  it('shuffles the Songs of a newly selected Deck into the remaining draw order', async () => {
+    const positionsOfSongD = new Set<number>()
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const { game, clock } = setupThreeDecks(new InMemoryStorage(), seededRandom(seed))
+      game.setDeckSelected('latin', false)
+      await drawTitle(game, clock)
+      game.setDeckSelected('latin', true)
+      positionsOfSongD.add((await drawUntilExhausted(game, clock)).indexOf('Song D'))
+    }
+
+    expect(positionsOfSongD.size).toBeGreaterThan(1)
+  })
+
+  it('stops drawing the Songs of a deselected Deck from the next turn, even once looked up ahead', async () => {
+    const { game, clock } = setupThreeDecks(new InMemoryStorage(), fixedRandom(0.99))
+    await settle()
+
+    game.setDeckSelected('latin', false)
+
+    expect((await drawUntilExhausted(game, clock)).sort()).toEqual(['Song A', 'Song B', 'Song C'])
+  })
+
+  it('reshuffles exactly the current selection on "Barajar de nuevo" once it is exhausted', async () => {
+    const { game, clock } = setupThreeDecks()
+    game.setDeckSelected('pop', false)
+    game.setDeckSelected('latin', false)
+    const firstRound = await drawUntilExhausted(game, clock)
+
+    game.reshuffle()
+
+    expect(firstRound.sort()).toEqual(['Song B', 'Song C'])
+    expect((await drawUntilExhausted(game, clock)).sort()).toEqual(['Song B', 'Song C'])
+  })
+
+  it('does not start a turn when the selection allows no Song', async () => {
+    const { game } = setupThreeDecks()
+    for (const { id } of game.decks) game.setDeckSelected(id, false)
+
+    await game.nextSong()
+
+    expect(game.allowedSongCount).toBe(0)
+    expect(game.turn).toEqual({ phase: 'idle' })
   })
 })
