@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte'
+  import { cardColour } from './game/card-colour'
   import type { Difficulty } from './game/categories'
   import type { RejectionReason } from './game/deck'
   import { IMPORTED_DECK_ID, type Game } from './game/game'
@@ -24,6 +25,7 @@
   let decks = $state(untrack(() => game.decks))
   let decades = $state(untrack(() => game.decades))
   let allowedSongCount = $state(untrack(() => game.allowedSongCount))
+  let importedDeck = $derived(decks.find(({ id }) => id === IMPORTED_DECK_ID))
 
   function chooseDifficulty(chosen: Difficulty) {
     game.setDifficulty(chosen)
@@ -82,10 +84,10 @@
 </script>
 
 <section class="settings">
-  <h1>Ajustes</h1>
-  <section class="difficulty">
+  <h1>Partida</h1>
+  <section class="group">
     <h2>Dificultad</h2>
-    <div class="options" role="group" aria-label="Dificultad">
+    <div class="segmented" role="group" aria-label="Dificultad">
       {#each DIFFICULTY_OPTIONS as option (option.difficulty)}
         <button
           class="segment"
@@ -97,73 +99,239 @@
       {/each}
     </div>
   </section>
-  <section class="decks">
+  <section class="group">
     <h2>Mazos</h2>
-    <ul>
+    <div class="chips" role="group" aria-label="Mazos">
       {#each decks as deck (deck.id)}
-        <li>
-          <label>
-            <input
-              type="checkbox"
-              checked={deck.selected}
-              onchange={(event) => toggleDeck(deck.id, event.currentTarget.checked)}
-            />
-            {deck.name}
-          </label>
-          {#if deck.id === IMPORTED_DECK_ID}
-            <button class="link" aria-label={`Eliminar el mazo ${deck.name}`} onclick={removeImportedDeckFromSettings}>Eliminar</button>
-          {/if}
-        </li>
+        <button class="chip" aria-pressed={deck.selected} onclick={() => toggleDeck(deck.id, !deck.selected)}>
+          {deck.name}
+          <span class="count">{game.deckSongCount(deck.id)}</span>
+        </button>
       {/each}
-    </ul>
+    </div>
+  </section>
+  <section class="group">
     <h2>Décadas</h2>
-    <div class="decades" role="group" aria-label="Décadas">
+    <div class="chips" role="group" aria-label="Décadas">
       {#each decades as choice (choice.decade)}
-        <button class="chip" aria-pressed={choice.allowed} onclick={() => toggleDecade(choice.decade, !choice.allowed)}>
+        <button
+          class="chip decade"
+          style:--decade-colour="var(--card-{cardColour(choice.decade)})"
+          aria-pressed={choice.allowed}
+          onclick={() => toggleDecade(choice.decade, !choice.allowed)}
+        >
           {decadeLabel(choice.decade)}
         </button>
       {/each}
     </div>
-    <p class="notice">{allowedSongCount === 1 ? '1 canción' : `${allowedSongCount} canciones`}</p>
   </section>
-  <div class="controls">
-    <label class="button secondary file-button">
-      Importar CSV
-      <input type="file" accept=".csv,text/csv" onchange={importDeckFromFile} />
-    </label>
-    <button class="button secondary" onclick={reshuffleFromSettings}>Barajar de nuevo</button>
-    {#if settingsNotice}
-      <p class="notice">{settingsNotice}</p>
-    {/if}
-  </div>
-  <section class="rejected">
-    <h2>Filas descartadas del CSV</h2>
-    {#if rejectedRows.length === 0}
-      <p class="notice">Todas las filas del CSV son válidas</p>
-    {:else}
-      <ul>
-        {#each rejectedRows as rejected (rejected.line)}
-          <li>
-            <strong>Línea {rejected.line}: {REJECTION_MESSAGES[rejected.reason]}</strong>
-            <code>{rejected.row}</code>
-          </li>
-        {/each}
-      </ul>
-    {/if}
-  </section>
-  <section class="silent-songs">
-    <h2>Canciones sin audio</h2>
-    {#if silentSongs.length === 0}
-      <p class="notice">Todas las canciones tienen audio</p>
-    {:else}
-      <ul>
-        {#each silentSongs as song, index (index)}
-          <li>{song.artist} · {song.title} · {song.year}</li>
-        {/each}
-      </ul>
-    {/if}
-  </section>
-  <div class="controls">
-    <button class="button primary" onclick={onclose}>Volver</button>
-  </div>
+  <p class="song-count" aria-live="polite">
+    {allowedSongCount === 1 ? '1 canción en juego' : `${allowedSongCount} canciones en juego`}
+  </p>
+  <details class="more">
+    <summary>Más opciones</summary>
+    <div class="more-content">
+      <div class="actions">
+        <label class="button secondary file-button">
+          Importar CSV
+          <input type="file" accept=".csv,text/csv" onchange={importDeckFromFile} />
+        </label>
+        <button class="button secondary" onclick={reshuffleFromSettings}>Barajar de nuevo</button>
+        {#if importedDeck}
+          <button class="link" onclick={removeImportedDeckFromSettings}>Eliminar el mazo {importedDeck.name}</button>
+        {/if}
+        {#if settingsNotice}
+          <p class="notice" role="status">{settingsNotice}</p>
+        {/if}
+      </div>
+      <section class="group">
+        <h2>Filas descartadas del CSV ({rejectedRows.length})</h2>
+        {#if rejectedRows.length === 0}
+          <p class="notice">Todas las filas del CSV son válidas</p>
+        {:else}
+          <ul>
+            {#each rejectedRows as rejected (rejected.line)}
+              <li>
+                <strong>Línea {rejected.line}: {REJECTION_MESSAGES[rejected.reason]}</strong>
+                <code>{rejected.row}</code>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      </section>
+      <section class="group">
+        <h2>Canciones sin audio ({silentSongs.length})</h2>
+        {#if silentSongs.length === 0}
+          <p class="notice">Todas las canciones tienen audio</p>
+        {:else}
+          <ul>
+            {#each silentSongs as song, index (index)}
+              <li>{song.artist} · {song.title} · {song.year}</li>
+            {/each}
+          </ul>
+        {/if}
+      </section>
+    </div>
+  </details>
+  <button class="button primary done" onclick={onclose}>Listo</button>
 </section>
+
+<style>
+  .settings {
+    width: min(100%, 420px);
+  }
+
+  h1 {
+    margin: 0;
+    font-size: 2.4rem;
+  }
+
+  h2 {
+    margin: 0;
+    font-size: 1.3rem;
+  }
+
+  .group {
+    display: grid;
+    gap: 12px;
+    width: 100%;
+    text-align: left;
+  }
+
+  .segmented {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    text-align: left;
+  }
+
+  .count {
+    padding: 2px 8px;
+    border-radius: var(--radius-pill);
+    background: rgb(18 8 46 / 0.2);
+    font-size: 0.85rem;
+  }
+
+  .chip.decade[aria-pressed='true'] {
+    background: var(--decade-colour);
+    color: var(--ink);
+  }
+
+  .song-count {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 1.4rem;
+  }
+
+  .more {
+    width: 100%;
+    border-radius: var(--radius-panel);
+    background: rgb(18 8 46 / 0.25);
+    text-align: left;
+  }
+
+  summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 56px;
+    padding: 0 20px;
+    border-radius: var(--radius-panel);
+    font-family: var(--font-display);
+    font-size: 1.2rem;
+    cursor: pointer;
+    list-style: none;
+  }
+
+  summary::-webkit-details-marker {
+    display: none;
+  }
+
+  summary::after {
+    content: '▾';
+    transition: transform 0.15s ease-out;
+  }
+
+  .more[open] summary::after {
+    transform: rotate(180deg);
+  }
+
+  summary:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+  }
+
+  .more-content {
+    display: grid;
+    gap: 24px;
+    padding: 4px 20px 20px;
+  }
+
+  .actions {
+    display: grid;
+    gap: 16px;
+  }
+
+  .file-button {
+    position: relative;
+    cursor: pointer;
+  }
+
+  .file-button input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+  }
+
+  ul {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: grid;
+    gap: 4px;
+    padding: 12px;
+    border-radius: var(--radius-button);
+    background: var(--surface);
+    color: var(--ink);
+  }
+
+  code {
+    font-size: 0.85rem;
+    overflow-wrap: anywhere;
+  }
+
+  .group .notice {
+    text-align: left;
+  }
+
+  .done {
+    width: 100%;
+    min-height: 64px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    summary::after {
+      transition: none;
+    }
+  }
+</style>
