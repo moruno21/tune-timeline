@@ -104,8 +104,8 @@ export class Game {
 
   private loadDrawOrder(): string[] {
     const stored = this.dependencies.storage.get(DRAW_ORDER_KEY)
-    if (stored === null) return this.shuffledDeckIds()
-    const storedIds: string[] = JSON.parse(stored)
+    const storedIds = parseDrawOrder(stored)
+    if (!storedIds) return this.shuffledDeckIds()
     return storedIds.filter((spotifyId) => this.deck.some((song) => song.spotifyId === spotifyId))
   }
 
@@ -123,5 +123,15 @@ export class Game {
   private update(turn: Turn): void {
     this.currentTurn = turn
     for (const listener of this.listeners) listener(turn)
+  }
+}
+
+function parseDrawOrder(stored: string | null): string[] | undefined {
+  if (stored === null) return undefined
+  try {
+    const parsed: unknown = JSON.parse(stored)
+    return Array.isArray(parsed) && parsed.every((id) => typeof id === 'string') ? parsed : undefined
+  } catch {
+    return undefined
   }
 }

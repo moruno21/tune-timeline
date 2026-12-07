@@ -294,4 +294,12 @@ describe('Draw order', () => {
 
     expect(await drawTitles(game, clock, 1)).toEqual(['Song B'])
   })
+
+  it('shuffles a fresh draw order when the stored one is unreadable', async () => {
+    const storage = new InMemoryStorage()
+    storage.set('temazo.drawOrder', '{not json')
+    const { game, clock } = setupSmallDeck(storage)
+
+    expect([...(await drawTitles(game, clock, 4))].sort()).toEqual(SMALL_DECK_TITLES)
+  })
 })
