@@ -1,4 +1,4 @@
-import { parseDeck, type RejectedRow, type Song } from './deck'
+import { parseDeck, type ParsedDeck, type RejectedRow, type Song } from './deck'
 import type { Clock, HttpTransport, KeyValueStorage, RandomSource } from './dependencies'
 import { findSnippetUrl } from './snippets'
 
@@ -37,7 +37,7 @@ export class Game {
   private readonly listeners = new Set<(turn: Turn) => void>()
 
   constructor(private readonly dependencies: GameDependencies) {
-    this.loadDeck(dependencies.storage.get(IMPORTED_DECK_KEY) ?? dependencies.deckCsv)
+    this.useDeck(parseDeck(dependencies.storage.get(IMPORTED_DECK_KEY) ?? dependencies.deckCsv))
   }
 
   get rejectedRows(): RejectedRow[] {
@@ -96,15 +96,18 @@ export class Game {
     if (this.currentTurn.phase === 'exhausted') this.update({ phase: 'idle' })
   }
 
-  importDeck(deckCsv: string): void {
+  importDeck(deckCsv: string): boolean {
+    const parsedDeck = parseDeck(deckCsv)
+    if (parsedDeck.songs.length === 0) return false
     this.dependencies.storage.set(IMPORTED_DECK_KEY, deckCsv)
-    this.loadDeck(deckCsv)
+    this.useDeck(parsedDeck)
     this.reshuffle()
+    return true
   }
 
   useDefaultDeck(): void {
     this.dependencies.storage.remove(IMPORTED_DECK_KEY)
-    this.loadDeck(this.dependencies.deckCsv)
+    this.useDeck(parseDeck(this.dependencies.deckCsv))
     this.reshuffle()
   }
 
@@ -113,8 +116,7 @@ export class Game {
     this.update({ ...this.currentTurn, playback: 'ended' })
   }
 
-  private loadDeck(deckCsv: string): void {
-    const { songs, rejectedRows } = parseDeck(deckCsv)
+  private useDeck({ songs, rejectedRows }: ParsedDeck): void {
     this.deck = songs
     this.deckRejectedRows = rejectedRows
   }

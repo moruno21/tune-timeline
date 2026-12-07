@@ -524,6 +524,18 @@ song,https://open.spotify.com/track/DDDDDDDDDDDDDDDDDDDDDD,Song D,199x,Artist D`
     expect((await drawUntilExhausted(game, clock)).sort()).toEqual(['Song A', 'Song B'])
   })
 
+  it('keeps the current Deck and draw order when the imported CSV has no valid Song', async () => {
+    const firstSession = setupWithDefaultDeckAB()
+    const firstTitle = await drawTitle(firstSession.game, firstSession.clock)
+
+    const imported = firstSession.game.importDeck(`not,a,deck
+song,https://example.com/not-spotify,Broken Song,1970,Broken Artist`)
+    const { game, clock } = setupWithDefaultDeckAB(firstSession.storage)
+
+    expect(imported).toBe(false)
+    expect([firstTitle, ...(await drawUntilExhausted(game, clock))].sort()).toEqual(['Song A', 'Song B'])
+  })
+
   it('starts a fresh draw order of the whole Default Deck on "Volver al mazo por defecto" mid-Deck', async () => {
     const { game, clock } = setupWithDefaultDeckAB()
     await drawTitle(game, clock)

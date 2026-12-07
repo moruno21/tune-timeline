@@ -78,10 +78,15 @@
     const input = event.currentTarget
     const file = input.files?.[0]
     if (!file) return
-    game.importDeck(await file.text())
+    try {
+      settingsNotice = game.importDeck(await file.text())
+        ? `Mazo importado: ${file.name}`
+        : 'El CSV no tiene ninguna canción válida'
+    } catch {
+      settingsNotice = 'No se pudo importar el CSV'
+    }
     input.value = ''
     rejectedRows = game.rejectedRows
-    settingsNotice = `Mazo importado: ${file.name}`
   }
 
   function useDefaultDeckFromSettings() {
