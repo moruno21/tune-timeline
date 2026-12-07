@@ -3,7 +3,9 @@
   import { fetchTransport, localStorageStorage, mathRandom, realClock } from './browser-dependencies'
   import defaultDeckCsv from './game/default-deck.csv?raw'
   import { createGame, type Turn } from './game/game'
+  import Equalizer from './Equalizer.svelte'
   import { hideSongFromSystem } from './no-spoilers'
+  import SongCard from './SongCard.svelte'
 
   const SILENT_SOURCE = `${import.meta.env.BASE_URL}silent.wav`
 
@@ -98,7 +100,8 @@
     <p class="status">Prepárate…</p>
   {:else if turn.phase === 'playing'}
     <section class="playing">
-      <p class="status">{turn.playback === 'ended' ? 'Fin del fragmento' : 'Sonando'}</p>
+      <Equalizer active={turn.playback === 'running'} />
+      <p class="status">{turn.playback === 'ended' ? 'Fin del fragmento' : turn.playback === 'paused' ? 'En pausa' : 'Sonando'}</p>
       <div class="controls">
         <button onclick={() => game.replay()}>Repetir</button>
         {#if turn.playback === 'running'}
@@ -111,9 +114,7 @@
     </section>
   {:else}
     <section class="card">
-      <p class="artist">{turn.card.artist}</p>
-      <p class="year">{turn.card.year}</p>
-      <p class="title">{turn.card.title}</p>
+      <SongCard card={turn.card} />
       <button class="next" onclick={startTurn}>Siguiente canción</button>
     </section>
   {/if}
