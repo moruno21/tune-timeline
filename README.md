@@ -15,6 +15,23 @@ npm run check       # typecheck + tests + build, as CI runs it
 npm run build       # Production build in dist/
 ```
 
+## Checking a Deck's Snippets
+
+`check-songs` runs the app's own Deck parsing and Snippet lookup (iTunes, then Deezer) against the real providers and prints, for each Song, the recording it matched or `none`:
+
+```sh
+npm run check-songs                       # the Default Deck (src/game/default-deck.csv)
+npm run check-songs -- path/to/deck.csv   # any CSV in the same format
+```
+
+```text
+Queen - Bohemian Rhapsody (1975) -> itunes: Queen - Bohemian Rhapsody, released 1975-10-31
+Tool - Sober (1993) -> deezer: TOOL - Sober, release date unknown
+Garth Brooks - Friends in Low Places (1990) -> none
+```
+
+Songs reported as `none` would be Silent Songs in the app. Deezer search results carry no release date. A `lookup failed` line means a network or provider error, not a missing Snippet; iTunes allows roughly 20 requests per minute, so a large Deck may need to be checked in parts.
+
 ## Testing on a phone over the LAN
 
 1. Connect the phone and the computer to the same Wi-Fi network.

@@ -441,3 +441,157 @@ song,https://open.spotify.com/track/AAAAAAAAAAAAAAAAAAAAAA,"Hello, ""Goodbye""",
     })
   })
 })
+
+const DEFAULT_DECK_AB_CSV = `type,url,top,center,bottom
+song,https://open.spotify.com/track/AAAAAAAAAAAAAAAAAAAAAA,Song A,1961,Artist A
+song,https://open.spotify.com/track/BBBBBBBBBBBBBBBBBBBBBB,Song B,1972,Artist B`
+
+const IMPORTED_DECK_CD_CSV = `type,url,top,center,bottom
+song,https://open.spotify.com/track/CCCCCCCCCCCCCCCCCCCCCC,Song C,1983,Artist C
+song,https://open.spotify.com/track/DDDDDDDDDDDDDDDDDDDDDD,Song D,1994,Artist D`
+
+function setupWithDefaultDeckAB(storage = new InMemoryStorage()) {
+  const clock = new FakeClock()
+  const game = createGame({
+    deckCsv: DEFAULT_DECK_AB_CSV,
+    transport: smallDeckTransport(),
+    storage,
+    random: seededRandom(42),
+    clock,
+  })
+  return { game, clock, storage }
+}
+
+async function drawUntilExhausted(game: Game, clock: FakeClock): Promise<(string | undefined)[]> {
+  const titles = []
+  for (;;) {
+    const turnStarted = game.nextSong()
+    clock.advance(3000)
+    await turnStarted
+    if (game.turn.phase === 'exhausted') return titles
+    game.reveal()
+    titles.push(game.turn.phase === 'revealed' ? game.turn.card.title : undefined)
+  }
+}
+
+describe('Imported Deck', () => {
+  it('draws Songs from the imported Deck only', async () => {
+    const { game, clock } = setupWithDefaultDeckAB()
+
+    game.importDeck(IMPORTED_DECK_CD_CSV)
+
+    expect((await drawUntilExhausted(game, clock)).sort()).toEqual(['Song C', 'Song D'])
+  })
+
+  it('keeps drawing from the imported Deck after the app is reloaded', async () => {
+    const firstSession = setupWithDefaultDeckAB()
+    firstSession.game.importDeck(IMPORTED_DECK_CD_CSV)
+    const firstTitle = await drawTitle(firstSession.game, firstSession.clock)
+    const { game, clock } = setupWithDefaultDeckAB(firstSession.storage)
+
+    const titlesAfterReload = await drawUntilExhausted(game, clock)
+
+    expect([firstTitle, ...titlesAfterReload].sort()).toEqual(['Song C', 'Song D'])
+  })
+
+  it('reports the rejected rows of the imported CSV, also after the app is reloaded', () => {
+    const { game, storage } = setupWithDefaultDeckAB()
+
+    game.importDeck(`type,url,top,center,bottom
+song,https://open.spotify.com/track/CCCCCCCCCCCCCCCCCCCCCC,Song C,1983,Artist C
+song,https://open.spotify.com/track/DDDDDDDDDDDDDDDDDDDDDD,Song D,199x,Artist D`)
+    const reloaded = setupWithDefaultDeckAB(storage)
+
+    const expectedRejectedRows = [
+      {
+        line: 3,
+        row: 'song,https://open.spotify.com/track/DDDDDDDDDDDDDDDDDDDDDD,Song D,199x,Artist D',
+        reason: 'invalid-year',
+      },
+    ]
+    expect(game.rejectedRows).toEqual(expectedRejectedRows)
+    expect(reloaded.game.rejectedRows).toEqual(expectedRejectedRows)
+  })
+
+  it('draws from the Default Deck again on "Volver al mazo por defecto", also after the app is reloaded', async () => {
+    const firstSession = setupWithDefaultDeckAB()
+    firstSession.game.importDeck(IMPORTED_DECK_CD_CSV)
+
+    firstSession.game.useDefaultDeck()
+    const { game, clock } = setupWithDefaultDeckAB(firstSession.storage)
+
+    expect(firstSession.game.rejectedRows).toEqual([])
+    expect((await drawUntilExhausted(game, clock)).sort()).toEqual(['Song A', 'Song B'])
+  })
+
+  it('looks up the next Snippet from the new Deck right after a Deck change', async () => {
+    const transport = smallDeckTransport()
+    const game = createGame({
+      deckCsv: DEFAULT_DECK_AB_CSV,
+      transport,
+      storage: new InMemoryStorage(),
+      random: seededRandom(42),
+      clock: new FakeClock(),
+    })
+    await settle()
+    const requestsBeforeImport = transport.requests.length
+
+    game.importDeck(`type,url,top,center,bottom
+song,https://open.spotify.com/track/CCCCCCCCCCCCCCCCCCCCCC,Song C,1983,Artist C`)
+    await settle()
+
+    expect(transport.requests.slice(requestsBeforeImport)).toEqual([
+      'https://itunes.apple.com/search?term=Artist+C+Song+C&country=ES&entity=song&limit=10',
+    ])
+  })
+
+  it('keeps the current Deck and draw order when the imported CSV has no valid Song', async () => {
+    const firstSession = setupWithDefaultDeckAB()
+    const firstTitle = await drawTitle(firstSession.game, firstSession.clock)
+
+    const imported = firstSession.game.importDeck(`not,a,deck
+song,https://example.com/not-spotify,Broken Song,1970,Broken Artist`)
+    const { game, clock } = setupWithDefaultDeckAB(firstSession.storage)
+
+    expect(imported).toBe(false)
+    expect([firstTitle, ...(await drawUntilExhausted(game, clock))].sort()).toEqual(['Song A', 'Song B'])
+  })
+
+  it('starts a fresh draw order of the whole Default Deck on "Volver al mazo por defecto" mid-Deck', async () => {
+    const { game, clock } = setupWithDefaultDeckAB()
+    await drawTitle(game, clock)
+    game.importDeck(IMPORTED_DECK_CD_CSV)
+    await drawTitle(game, clock)
+
+    game.useDefaultDeck()
+
+    expect((await drawUntilExhausted(game, clock)).sort()).toEqual(['Song A', 'Song B'])
+  })
+
+  it('goes back home with a fresh draw order when a Deck is imported from the exhausted screen', async () => {
+    const { game, clock } = setupWithDefaultDeckAB()
+    await drawUntilExhausted(game, clock)
+
+    game.importDeck(IMPORTED_DECK_CD_CSV)
+
+    expect(game.turn).toEqual({ phase: 'idle' })
+    expect((await drawUntilExhausted(game, clock)).sort()).toEqual(['Song C', 'Song D'])
+  })
+
+  it('adds Songs new to the Deck to a stored draw order without bringing back drawn Songs', async () => {
+    const firstSession = setupWithDefaultDeckAB()
+    const firstTitle = await drawTitle(firstSession.game, firstSession.clock)
+    const clock = new FakeClock()
+    const game = createGame({
+      deckCsv: `${DEFAULT_DECK_AB_CSV}\nsong,https://open.spotify.com/track/CCCCCCCCCCCCCCCCCCCCCC,Song C,1983,Artist C`,
+      transport: smallDeckTransport(),
+      storage: firstSession.storage,
+      random: seededRandom(7),
+      clock,
+    })
+
+    const titlesAfterUpdate = await drawUntilExhausted(game, clock)
+
+    expect([firstTitle, ...titlesAfterUpdate].sort()).toEqual(['Song A', 'Song B', 'Song C'])
+  })
+})

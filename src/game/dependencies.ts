@@ -6,6 +6,7 @@ export type HttpTransport = {
 export type KeyValueStorage = {
   get(key: string): string | null
   set(key: string, value: string): void
+  remove(key: string): void
 }
 
 export type RandomSource = () => number

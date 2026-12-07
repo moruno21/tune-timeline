@@ -26,7 +26,7 @@ type DeezerTrack = {
 
 type DeezerSearchResponse = { data: DeezerTrack[] }
 
-type Candidate = {
+export type Candidate = {
   source: SnippetSource
   artist: string
   title: string
@@ -78,6 +78,20 @@ export async function findSnippetUrl(
     })
     if (freshUrl) return freshUrl
   }
+  const match = await findStudioRecording(song, transport).catch(() => {
+    unreachableProvider = true
+    return undefined
+  })
+  if (match) {
+    storage.set(snippetSourceKey(song), JSON.stringify(match.source))
+    return match.previewUrl
+  }
+  if (unreachableProvider) throw new Error(`No provider could be reached for ${song.spotifyId}`)
+  return undefined
+}
+
+export async function findStudioRecording(song: Song, transport: HttpTransport): Promise<Candidate | undefined> {
+  let unreachableProvider = false
   for (const search of [searchItunes, searchDeezer]) {
     const candidates = await search(song, transport).catch(() => undefined)
     if (!candidates) {
@@ -85,10 +99,7 @@ export async function findSnippetUrl(
       continue
     }
     const match = earliestStudioRecording(song, candidates)
-    if (match) {
-      storage.set(snippetSourceKey(song), JSON.stringify(match.source))
-      return match.previewUrl
-    }
+    if (match) return match
   }
   if (unreachableProvider) throw new Error(`No provider could be reached for ${song.spotifyId}`)
   return undefined
