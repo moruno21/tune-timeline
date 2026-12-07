@@ -19,6 +19,8 @@
 
   let audio: HTMLAudioElement
   let turn = $state<Turn>(game.turn)
+  let settingsOpen = $state(false)
+  let reshuffled = $state(false)
   let startedTake: { snippetUrl: string; take: number } | undefined
 
   const unsubscribe = game.subscribe((next) => {
@@ -54,6 +56,16 @@
     void audio.play().catch(() => {})
   }
 
+  function openSettings() {
+    reshuffled = false
+    settingsOpen = true
+  }
+
+  function reshuffleFromSettings() {
+    game.reshuffle()
+    reshuffled = true
+  }
+
   function startTurn() {
     unlockAudio()
     void game.nextSong()
@@ -61,8 +73,29 @@
 </script>
 
 <main>
-  {#if turn.phase === 'idle'}
-    <button class="next" onclick={startTurn}>Siguiente canción</button>
+  {#if turn.phase === 'idle' && settingsOpen}
+    <section class="settings">
+      <h1>Ajustes</h1>
+      <div class="controls">
+        <button onclick={reshuffleFromSettings}>Barajar de nuevo</button>
+        {#if reshuffled}
+          <p class="notice">Mazo barajado</p>
+        {/if}
+        <button onclick={() => (settingsOpen = false)}>Volver</button>
+      </div>
+    </section>
+  {:else if turn.phase === 'idle'}
+    <section class="home">
+      <button class="next" onclick={startTurn}>Siguiente canción</button>
+      <button class="link" onclick={openSettings}>Ajustes</button>
+    </section>
+  {:else if turn.phase === 'exhausted'}
+    <section class="exhausted">
+      <p class="status">¡Se acabaron los temazos!</p>
+      <div class="controls">
+        <button class="reveal" onclick={() => game.reshuffle()}>Barajar de nuevo</button>
+      </div>
+    </section>
   {:else if turn.phase === 'countdown'}
     <p class="status">Prepárate…</p>
   {:else if turn.phase === 'playing'}

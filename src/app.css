@@ -63,6 +63,9 @@ button:active {
   text-shadow: 0 0 16px var(--neon-cyan);
 }
 
+.home,
+.settings,
+.exhausted,
 .playing,
 .card {
   display: grid;
@@ -101,4 +104,22 @@ button:active {
   min-height: 64px;
   border-radius: 16px;
   font-size: 1.3rem;
+}
+
+.link {
+  border: none;
+  background: none;
+  color: #b8b8c8;
+  font-size: 1.1rem;
+  text-decoration: underline;
+}
+
+.settings h1 {
+  margin: 0;
+}
+
+.notice {
+  margin: 0;
+  text-align: center;
+  color: #b8b8c8;
 }
