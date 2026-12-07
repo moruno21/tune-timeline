@@ -86,7 +86,7 @@ export async function findSnippetUrl(
     storage.set(snippetSourceKey(song), JSON.stringify(match.source))
     return match.previewUrl
   }
-  if (unreachableProvider) throw new Error(`No provider could be reached for ${song.spotifyId}`)
+  if (unreachableProvider) throw new Error(`No provider could be reached for ${song.artist} - ${song.title}`)
   return undefined
 }
 
@@ -101,12 +101,12 @@ export async function findStudioRecording(song: Song, transport: HttpTransport):
     const match = earliestStudioRecording(song, candidates)
     if (match) return match
   }
-  if (unreachableProvider) throw new Error(`No provider could be reached for ${song.spotifyId}`)
+  if (unreachableProvider) throw new Error(`No provider could be reached for ${song.artist} - ${song.title}`)
   return undefined
 }
 
 function snippetSourceKey(song: Song): string {
-  return `snippetSource:${song.spotifyId}`
+  return `snippetSource:${song.id}`
 }
 
 function readSnippetSource(song: Song, storage: KeyValueStorage): SnippetSource | undefined {

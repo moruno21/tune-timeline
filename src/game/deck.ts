@@ -1,5 +1,5 @@
 export type Song = {
-  spotifyId: string
+  id: string
   title: string
   year: number
   artist: string
@@ -19,8 +19,8 @@ export type ParsedDeck = {
 }
 
 const FOUR_DIGIT_YEAR = /^[12]\d{3}$/
-const SPOTIFY_TRACK_ID =
-  /^(?:(?:https?:\/\/)?(?:www\.)?open\.spotify\.com\/(?:intl-[a-z-]+\/)?track\/|spotify:track:)([A-Za-z0-9]{22})(?:[/?#].*)?$/
+const SPOTIFY_TRACK_LINK =
+  /^(?:(?:https?:\/\/)?(?:www\.)?open\.spotify\.com\/(?:intl-[a-z-]+\/)?track\/|spotify:track:)[A-Za-z0-9]{22}(?:[/?#].*)?$/
 
 export function parseDeck(csv: string): ParsedDeck {
   const [header = '', ...rows] = csv.replace(/^﻿/, '').split(/\r?\n/)
@@ -31,13 +31,24 @@ export function parseDeck(csv: string): ParsedDeck {
     const fields = Object.fromEntries(splitFields(row).map((value, column) => [columns[column], value.trim()]))
     if (fields.type !== 'song') return
     const reject = (reason: RejectionReason) => rejectedRows.push({ line: index + 2, row, reason })
-    const spotifyId = fields.url?.match(SPOTIFY_TRACK_ID)?.[1]
-    if (!spotifyId) reject('invalid-spotify-link')
+    const url = fields.url ?? ''
+    const title = fields.top ?? ''
+    const artist = fields.bottom ?? ''
+    const id = songId(artist, title)
+    if (url !== '' && !SPOTIFY_TRACK_LINK.test(url)) reject('invalid-spotify-link')
     else if (!FOUR_DIGIT_YEAR.test(fields.center ?? '')) reject('invalid-year')
-    else if (songs.some((song) => song.spotifyId === spotifyId)) reject('duplicate-song')
-    else songs.push({ spotifyId, title: fields.top ?? '', year: Number(fields.center), artist: fields.bottom ?? '' })
+    else if (songs.some((song) => song.id === id)) reject('duplicate-song')
+    else songs.push({ id, title, year: Number(fields.center), artist })
   })
   return { songs, rejectedRows }
+}
+
+function songId(artist: string, title: string): string {
+  return JSON.stringify([normalizeIdentity(artist), normalizeIdentity(title)])
+}
+
+function normalizeIdentity(text: string): string {
+  return text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim()
 }
 
 function splitFields(line: string): string[] {

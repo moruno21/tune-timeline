@@ -441,16 +441,42 @@ describe('Draw order', () => {
   })
 
   it('ignores draw order entries for Songs no longer in the Deck', async () => {
-    const storage = new InMemoryStorage()
-    storage.set('temazo.drawOrder', JSON.stringify(['ZZZZZZZZZZZZZZZZZZZZZZ', 'BBBBBBBBBBBBBBBBBBBBBB']))
-    const { game, clock } = setupSmallDeck(storage)
+    const firstSession = setupSmallDeck()
+    const clock = new FakeClock()
+    const game = createGame({
+      deckCsv: `type,url,top,center,bottom
+song,,Song B,1972,Artist B`,
+      transport: smallDeckTransport(),
+      storage: firstSession.storage,
+      random: seededRandom(7),
+      clock,
+    })
 
-    expect(await drawTitles(game, clock, 1)).toEqual(['Song B'])
+    expect(await drawUntilExhausted(game, clock)).toEqual(['Song B'])
+  })
+
+  const legacyIds = ['A', 'B', 'C', 'D'].map((letter) => letter.repeat(22))
+
+  it.each([
+    ['a list', [legacyIds[1]]],
+    ['a Deck snapshot', { deck: legacyIds, remaining: [legacyIds[1]] }],
+  ])('discards the draw order stored by Spotify id as %s once and shuffles a fresh draw order', async (_, legacyDrawOrder) => {
+    const storage = new InMemoryStorage()
+    storage.set('temazo.drawOrder', JSON.stringify(legacyDrawOrder))
+    storage.set('temazo.silentSongs', JSON.stringify([legacyIds[1]]))
+    const firstSession = setupSmallDeck(storage)
+    const titlesBeforeReload = await drawTitles(firstSession.game, firstSession.clock, 2)
+    const reloaded = setupSmallDeck(storage, seededRandom(7))
+
+    const titlesAfterReload = await drawUntilExhausted(reloaded.game, reloaded.clock)
+
+    expect(firstSession.game.silentSongs).toEqual([])
+    expect([...titlesBeforeReload, ...titlesAfterReload].sort()).toEqual(SMALL_DECK_TITLES)
   })
 
   it('shuffles a fresh draw order when the stored one is unreadable', async () => {
     const storage = new InMemoryStorage()
-    storage.set('temazo.drawOrder', '{not json')
+    storage.set('temazo.songDrawOrder', '{not json')
     const { game, clock } = setupSmallDeck(storage)
 
     expect([...(await drawTitles(game, clock, 4))].sort()).toEqual(SMALL_DECK_TITLES)
@@ -526,10 +552,19 @@ song,http://www.open.spotify.com/track/AAAAAAAAAAAAAAAAAAAAAA,Song A,1961,Artist
     expect(await drawTitles(game, clock, 1)).toEqual(['Song A'])
   })
 
-  it('rejects a row repeating the Spotify track of an earlier row', async () => {
+  it('accepts a row without a Spotify link', async () => {
     const { game, clock } = setupDeck(`type,url,top,center,bottom
-song,https://open.spotify.com/track/AAAAAAAAAAAAAAAAAAAAAA,Song A,1961,Artist A
-song,https://open.spotify.com/track/AAAAAAAAAAAAAAAAAAAAAA?si=abc,Song A again,1961,Artist A`)
+song,,Song A,1961,Artist A
+song,  ,Song B,1972,Artist B`)
+
+    expect(game.rejectedRows).toEqual([])
+    expect([...(await drawTitles(game, clock, 2))].sort()).toEqual(['Song A', 'Song B'])
+  })
+
+  it('rejects a row repeating the artist and title of an earlier row, ignoring case, accents and extra whitespace', async () => {
+    const { game, clock } = setupDeck(`type,url,top,center,bottom
+song,,Song A,1961,Artist A
+song,https://open.spotify.com/track/AAAAAAAAAAAAAAAAAAAAAA,  sóng   a ,1961,ARTIST  Á`)
 
     expect(game.rejectedRows.map(({ line, reason }) => ({ line, reason }))).toEqual([
       { line: 3, reason: 'duplicate-song' },
@@ -537,6 +572,15 @@ song,https://open.spotify.com/track/AAAAAAAAAAAAAAAAAAAAAA?si=abc,Song A again,1
     expect(await drawTitles(game, clock, 1)).toEqual(['Song A'])
     await game.nextSong()
     expect(game.turn).toEqual({ phase: 'exhausted' })
+  })
+
+  it('accepts rows sharing a Spotify link when their artist and title differ', async () => {
+    const { game, clock } = setupDeck(`type,url,top,center,bottom
+song,https://open.spotify.com/track/AAAAAAAAAAAAAAAAAAAAAA,Song A,1961,Artist A
+song,https://open.spotify.com/track/AAAAAAAAAAAAAAAAAAAAAA?si=abc,Song B,1972,Artist B`)
+
+    expect(game.rejectedRows).toEqual([])
+    expect([...(await drawTitles(game, clock, 2))].sort()).toEqual(['Song A', 'Song B'])
   })
 
   it('ignores rows whose type is not song and blank lines without rejecting them', async () => {

@@ -28,9 +28,10 @@ export type GameDependencies = {
 
 const SPIN_MILLISECONDS = 3000
 const COUNTDOWN_MILLISECONDS = 3000
-const DRAW_ORDER_KEY = 'temazo.drawOrder'
+const DRAW_ORDER_KEY = 'temazo.songDrawOrder'
 const IMPORTED_DECK_KEY = 'temazo.importedDeck'
-const SILENT_SONGS_KEY = 'temazo.silentSongs'
+const SILENT_SONGS_KEY = 'temazo.silentSongIds'
+const LEGACY_SPOTIFY_ID_KEYS = ['temazo.drawOrder', 'temazo.silentSongs']
 const DIFFICULTY_KEY = 'temazo.difficulty'
 
 export function createGame(dependencies: GameDependencies): Game {
@@ -46,6 +47,7 @@ export class Game {
   private upcoming: Promise<Upcoming | undefined> | undefined
 
   constructor(private readonly dependencies: GameDependencies) {
+    for (const legacyKey of LEGACY_SPOTIFY_ID_KEYS) dependencies.storage.remove(legacyKey)
     this.useDeck(parseDeck(dependencies.storage.get(IMPORTED_DECK_KEY) ?? dependencies.deckCsv))
     this.prefetch()
   }
@@ -68,8 +70,8 @@ export class Game {
   }
 
   get silentSongs(): Card[] {
-    return this.loadSilentIds().flatMap((spotifyId) => {
-      const song = this.deck.find((candidate) => candidate.spotifyId === spotifyId)
+    return this.loadSilentIds().flatMap((songId) => {
+      const song = this.deck.find((candidate) => candidate.id === songId)
       return song ? [{ artist: song.artist, year: song.year, title: song.title }] : []
     })
   }
@@ -102,7 +104,7 @@ export class Game {
       this.update({ phase: 'exhausted' })
       return
     }
-    this.saveDrawOrder(this.loadDrawOrder().filter((spotifyId) => spotifyId !== upcoming.song.spotifyId))
+    this.saveDrawOrder(this.loadDrawOrder().filter((songId) => songId !== upcoming.song.id))
     this.currentSong = upcoming.song
     this.update({ phase: 'playing', category, snippetUrl: upcoming.snippetUrl, playback: 'running', take: 1 })
   }
@@ -133,7 +135,7 @@ export class Game {
 
   private markSilent(song: Song): void {
     const silentIds = this.loadSilentIds()
-    if (!silentIds.includes(song.spotifyId)) silentIds.push(song.spotifyId)
+    if (!silentIds.includes(song.id)) silentIds.push(song.id)
     this.dependencies.storage.set(SILENT_SONGS_KEY, JSON.stringify(silentIds))
   }
 
@@ -196,7 +198,7 @@ export class Game {
 
   private peekSong(): Song | undefined {
     const [nextId] = this.loadDrawOrder()
-    return this.deck.find((song) => song.spotifyId === nextId)
+    return this.deck.find((song) => song.id === nextId)
   }
 
   private loadDrawOrder(): string[] {
@@ -207,14 +209,14 @@ export class Game {
       return shuffledIds
     }
     const deckIds = this.deckIds()
-    const remaining = stored.remaining.filter((spotifyId) => deckIds.includes(spotifyId))
-    const shuffledDeckIds = stored.deck ?? deckIds
-    const newIds = deckIds.filter((spotifyId) => !shuffledDeckIds.includes(spotifyId))
+    const remaining = stored.remaining.filter((songId) => deckIds.includes(songId))
+    const shuffledDeckIds = stored.deck
+    const newIds = deckIds.filter((songId) => !shuffledDeckIds.includes(songId))
     for (const newId of newIds)
       remaining.splice(Math.floor(this.dependencies.random() * (remaining.length + 1)), 0, newId)
     if (newIds.length > 0) this.saveDrawOrder(remaining)
     const silentIds = this.loadSilentIds()
-    return remaining.filter((spotifyId) => !silentIds.includes(spotifyId))
+    return remaining.filter((songId) => !silentIds.includes(songId))
   }
 
   private saveDrawOrder(remaining: string[]): void {
@@ -223,7 +225,7 @@ export class Game {
   }
 
   private deckIds(): string[] {
-    return this.deck.map((song) => song.spotifyId)
+    return this.deck.map((song) => song.id)
   }
 
   private shuffledDeckIds(): string[] {
@@ -239,16 +241,15 @@ export class Game {
   }
 }
 
-type StoredDrawOrder = { deck?: string[]; remaining: string[] }
+type StoredDrawOrder = { deck: string[]; remaining: string[] }
 
 function parseDrawOrder(stored: string | null): StoredDrawOrder | undefined {
   if (stored === null) return undefined
   try {
     const parsed: unknown = JSON.parse(stored)
-    if (isSpotifyIdList(parsed)) return { remaining: parsed }
     if (typeof parsed !== 'object' || parsed === null) return undefined
     const { deck, remaining } = parsed as Record<string, unknown>
-    return isSpotifyIdList(deck) && isSpotifyIdList(remaining) ? { deck, remaining } : undefined
+    return isSongIdList(deck) && isSongIdList(remaining) ? { deck, remaining } : undefined
   } catch {
     return undefined
   }
@@ -258,12 +259,12 @@ function parseIds(stored: string | null): string[] | undefined {
   if (stored === null) return undefined
   try {
     const parsed: unknown = JSON.parse(stored)
-    return isSpotifyIdList(parsed) ? parsed : undefined
+    return isSongIdList(parsed) ? parsed : undefined
   } catch {
     return undefined
   }
 }
 
-function isSpotifyIdList(value: unknown): value is string[] {
+function isSongIdList(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((id) => typeof id === 'string')
 }

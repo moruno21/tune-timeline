@@ -141,6 +141,24 @@ describe('Snippet lookup', () => {
     expect(laterTransport.requests.filter(isSearch)).toEqual([])
   })
 
+  it('reuses the cached iTunes id for the same artist and title under a different or missing Spotify link', async () => {
+    const storage = new InMemoryStorage()
+    const firstTransport = new FakeTransport()
+    firstTransport.respond(itunesSearch('Queen Bohemian Rhapsody'), itunesBohemianRhapsody)
+    await playOneTurn(deckOf('Bohemian Rhapsody', 1975, 'Queen'), firstTransport, storage)
+    const laterTransport = new FakeTransport()
+    laterTransport.respond('https://itunes.apple.com/lookup?id=6781027645&country=ES', itunesBohemianRhapsodyLookup)
+
+    const turn = await playOneTurn(
+      'type,url,top,center,bottom\nsong,,bohemian  rhapsody,1975,QUEEN\n',
+      laterTransport,
+      storage,
+    )
+
+    expect(turn).toMatchObject({ phase: 'playing', snippetUrl: itunesBohemianRhapsodyLookup.results[0].previewUrl })
+    expect(laterTransport.requests.filter(isSearch)).toEqual([])
+  })
+
   it('fetches a fresh Deezer Snippet by its cached id without searching', async () => {
     const storage = new InMemoryStorage()
     const deck = deckOf('Sober', 1993, 'Tool')
@@ -192,7 +210,7 @@ describe('Snippet lookup', () => {
 
   it('searches again when the cached provider id is unreadable', async () => {
     const storage = new InMemoryStorage()
-    storage.set('snippetSource:4u7EnebtmKWzUH433cf5Qv', '{not json')
+    storage.set('snippetSource:["eric clapton","layla"]', '{not json')
     const transport = new FakeTransport()
     transport.respond(itunesSearch('Eric Clapton Layla'), itunesLayla)
 
