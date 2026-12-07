@@ -1,5 +1,6 @@
 export type HttpTransport = {
   getJson(url: string): Promise<unknown>
+  getJsonp(url: string): Promise<unknown>
 }
 
 export type KeyValueStorage = {

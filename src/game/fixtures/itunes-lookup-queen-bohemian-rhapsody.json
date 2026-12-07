@@ -1,0 +1,11 @@
+
+
+
+{
+ "resultCount":1,
+ "results": [
+{"wrapperType":"track", "kind":"song", "artistId":3296287, "collectionId":6781027361, "trackId":6781027645, "artistName":"Queen", "collectionName":"Bohemian Rhapsody (The Original Soundtrack)", "trackName":"Bohemian Rhapsody", "collectionCensoredName":"Bohemian Rhapsody (The Original Soundtrack)", "trackCensoredName":"Bohemian Rhapsody", "artistViewUrl":"https://music.apple.com/es/artist/queen/3296287?uo=4", "collectionViewUrl":"https://music.apple.com/es/album/bohemian-rhapsody/6781027361?i=6781027645&uo=4", "trackViewUrl":"https://music.apple.com/es/album/bohemian-rhapsody/6781027361?i=6781027645&uo=4", 
+"previewUrl":"https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/44/10/de/4410de9b-4b10-c763-baf8-c4911c032248/mzaf_3700911105004619705.plus.aac.p.m4a", "artworkUrl30":"https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/62/2e/97/622e97c4-d620-2ae1-2a47-a32e16a01492/602567988847.jpg/30x30bb.jpg", "artworkUrl60":"https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/62/2e/97/622e97c4-d620-2ae1-2a47-a32e16a01492/602567988847.jpg/60x60bb.jpg", "artworkUrl100":"https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/62/2e/97/622e97c4-d620-2ae1-2a47-a32e16a01492/602567988847.jpg/100x100bb.jpg", "collectionPrice":9.99, "trackPrice":1.29, "releaseDate":"1975-10-31T12:00:00Z", "collectionExplicitness":"notExplicit", "trackExplicitness":"notExplicit", "discCount":1, "discNumber":1, "trackCount":22, "trackNumber":7, "trackTimeMillis":354947, "country":"ESP", "currency":"EUR", "primaryGenreName":"Rock", "isStreamable":true}]
+}
+
+
