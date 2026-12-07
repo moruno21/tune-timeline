@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cardColour } from './card-colour'
+import { cardColour, cardInk, inkOn } from './card-colour'
 
 describe('cardColour', () => {
   it.each([
@@ -16,5 +16,32 @@ describe('cardColour', () => {
     [2031, 'teal'],
   ])('paints a Card from %i %s', (year, colour) => {
     expect(cardColour(year)).toBe(colour)
+  })
+})
+
+describe('inkOn', () => {
+  it.each([
+    ['#ffffff', 'dark'],
+    ['#ffe14d', 'dark'],
+    ['#000000', 'light'],
+    ['#4a1fd8', 'light'],
+    ['#12082e', 'light'],
+  ])('writes on %s in %s ink', (hex, ink) => {
+    expect(inkOn(hex)).toBe(ink)
+  })
+})
+
+describe('cardInk', () => {
+  it.each([
+    ['gold', 'dark'],
+    ['yellow', 'dark'],
+    ['orange', 'dark'],
+    ['pink', 'dark'],
+    ['violet', 'dark'],
+    ['blue', 'dark'],
+    ['green', 'dark'],
+    ['teal', 'dark'],
+  ] as const)('writes on a %s Card in %s ink', (colour, ink) => {
+    expect(cardInk(colour)).toBe(ink)
   })
 })
