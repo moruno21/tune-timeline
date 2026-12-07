@@ -123,3 +123,38 @@ button:active {
   text-align: center;
   color: #b8b8c8;
 }
+
+.rejected {
+  display: grid;
+  gap: 12px;
+  width: min(84vw, 340px);
+  text-align: left;
+}
+
+.rejected h2 {
+  margin: 0;
+  font-size: 1.1rem;
+  color: var(--neon-cyan);
+}
+
+.rejected ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rejected li {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.rejected code {
+  color: #b8b8c8;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
