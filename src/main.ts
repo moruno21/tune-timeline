@@ -1,5 +1,10 @@
 import { mount } from 'svelte'
 import App from './App.svelte'
+import '@fontsource/lilita-one/latin-400.css'
+import '@fontsource/nunito/latin-400.css'
+import '@fontsource/nunito/latin-700.css'
+import '@fontsource/nunito/latin-800.css'
+import '@fontsource/nunito/latin-700-italic.css'
 import './app.css'
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {

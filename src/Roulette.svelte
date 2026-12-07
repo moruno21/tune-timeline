@@ -6,7 +6,7 @@
   const RADIUS = 96
   const LABEL_RADIUS = 58
   const FULL_TURNS = 5
-  const SECTOR_COLOURS = ['#ff4fb8', '#2ef2ff', '#fff23d', '#b26bff', '#9dff2e']
+  const SECTOR_COLOURS = ['#ff3b5c', '#2d9cff', '#ffe14d', '#2ecc71', '#c04bff']
 
   const sectorAngle = $derived(360 / categories.length)
   const landingIndex = $derived(Math.max(0, categories.findIndex((candidate) => candidate.id === category.id)))
@@ -47,7 +47,6 @@
 <style>
   .roulette {
     width: min(84vw, 340px);
-    filter: drop-shadow(0 0 18px var(--neon-pink));
   }
 
   svg {
@@ -63,27 +62,27 @@
   }
 
   path {
-    stroke: var(--night);
+    stroke: var(--ink);
     stroke-width: 2;
   }
 
   text {
-    fill: var(--night);
+    fill: var(--ink);
+    font-family: var(--font-display);
     font-size: 9px;
-    font-weight: 700;
     text-anchor: middle;
     dominant-baseline: central;
   }
 
   circle {
-    fill: var(--night);
-    stroke: var(--neon-cyan);
+    fill: var(--ink);
+    stroke: var(--surface);
     stroke-width: 3;
   }
 
   .pointer {
-    fill: var(--neon-cyan);
-    stroke: var(--night);
+    fill: var(--surface);
+    stroke: var(--ink);
   }
 
   @keyframes spin {

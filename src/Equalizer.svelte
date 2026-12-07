@@ -24,8 +24,7 @@
     flex: 1;
     height: 100%;
     border-radius: 6px;
-    background: linear-gradient(to top, var(--neon-pink), var(--neon-cyan));
-    box-shadow: 0 0 16px var(--neon-pink);
+    background: var(--primary);
     transform: scaleY(0.12);
     transform-origin: bottom;
     animation: bounce 0.9s ease-in-out infinite alternate;
@@ -34,6 +33,12 @@
   .equalizer:not(.active) span {
     animation: none;
     opacity: 0.5;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    span {
+      animation: none;
+    }
   }
 
   @keyframes bounce {
