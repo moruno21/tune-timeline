@@ -20,7 +20,7 @@ export type SongCheck = {
 
 export async function checkSongs(deckCsv: string, transport: HttpTransport): Promise<SongCheck[]> {
   const checks: SongCheck[] = []
-  for (const song of parseDeck(deckCsv)) {
+  for (const song of parseDeck(deckCsv).songs) {
     checks.push({
       song: { title: song.title, year: song.year, artist: song.artist },
       outcome: await checkSong(song, transport),
