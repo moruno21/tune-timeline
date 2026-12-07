@@ -26,6 +26,8 @@
   let settingsOpen = $state(false)
   let difficulty = $state<Difficulty>(game.difficulty)
   let allowedSongCount = $state(game.allowedSongCount)
+  let decks = $state(game.decks)
+  let decades = $state(game.decades)
   let startedTake: { snippetUrl: string; take: number } | undefined
 
   const unsubscribe = game.subscribe((next) => {
@@ -64,6 +66,8 @@
   function closeSettings() {
     difficulty = game.difficulty
     allowedSongCount = game.allowedSongCount
+    decks = game.decks
+    decades = game.decades
     settingsOpen = false
   }
 
@@ -77,7 +81,14 @@
   {#if turn.phase === 'idle' && settingsOpen}
     <SettingsScreen {game} onclose={closeSettings} />
   {:else if turn.phase === 'idle'}
-    <HomeScreen {allowedSongCount} onstart={startTurn} onopensettings={() => (settingsOpen = true)} />
+    <HomeScreen
+      {difficulty}
+      {decks}
+      {decades}
+      {allowedSongCount}
+      onstart={startTurn}
+      onopensettings={() => (settingsOpen = true)}
+    />
   {:else if turn.phase === 'exhausted'}
     <section class="exhausted">
       <p class="status">¡Se acabaron los temazos!</p>
