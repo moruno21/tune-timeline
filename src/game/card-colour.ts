@@ -1,6 +1,6 @@
-export type CardColour = 'gold' | 'yellow' | 'orange' | 'pink' | 'violet' | 'cyan' | 'lime' | 'red'
+export type CardColour = 'gold' | 'yellow' | 'orange' | 'pink' | 'violet' | 'blue' | 'green' | 'teal'
 
-const COLOURS_FROM_1960S: CardColour[] = ['yellow', 'orange', 'pink', 'violet', 'cyan', 'lime', 'red']
+const COLOURS_FROM_1960S: CardColour[] = ['yellow', 'orange', 'pink', 'violet', 'blue', 'green', 'teal']
 
 export function cardColour(year: number): CardColour {
   if (year < 1960) return 'gold'

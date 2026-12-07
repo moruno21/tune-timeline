@@ -9,7 +9,7 @@
   <div class="back" aria-hidden="true">
     <span>♪</span>
   </div>
-  <div class="front neon-{cardColour(card.year)}">
+  <div class="front" style:--card-colour="var(--card-{cardColour(card.year)})">
     <p class="artist">{card.artist}</p>
     <p class="year">{card.year}</p>
     <p class="title">{card.title}</p>
@@ -39,10 +39,8 @@
     display: grid;
     place-items: center;
     transform: rotateY(180deg);
-    background: repeating-linear-gradient(45deg, #1a1030 0 14px, #24143f 14px 28px);
-    border: 3px solid var(--neon-pink);
-    box-shadow: 0 0 32px var(--neon-pink);
-    color: var(--neon-pink);
+    background: var(--surface);
+    color: var(--background);
     font-size: 5rem;
   }
 
@@ -52,11 +50,9 @@
     align-items: center;
     padding: 24px 20px;
     text-align: center;
-    color: #0b0b12;
+    color: var(--ink);
     background: var(--card-colour);
-    box-shadow:
-      0 0 24px var(--card-colour),
-      0 0 64px var(--card-colour);
+    box-shadow: 0 8px 0 rgb(18 8 46 / 0.35);
   }
 
   p {
@@ -67,46 +63,21 @@
   .artist {
     align-self: start;
     font-size: 1.6rem;
-    font-weight: 700;
+    font-weight: 800;
   }
 
   .year {
+    font-family: var(--font-display);
     font-size: clamp(4.5rem, 26vw, 7rem);
-    font-weight: 900;
+    font-weight: 400;
     line-height: 1;
-    letter-spacing: -0.03em;
   }
 
   .title {
     align-self: end;
     font-size: 1.5rem;
-    font-weight: 600;
+    font-weight: 700;
     font-style: italic;
-  }
-
-  .neon-gold {
-    --card-colour: #ffc53d;
-  }
-  .neon-yellow {
-    --card-colour: #fff23d;
-  }
-  .neon-orange {
-    --card-colour: #ff8a1f;
-  }
-  .neon-pink {
-    --card-colour: #ff4fb8;
-  }
-  .neon-violet {
-    --card-colour: #b26bff;
-  }
-  .neon-cyan {
-    --card-colour: #2ef2ff;
-  }
-  .neon-lime {
-    --card-colour: #9dff2e;
-  }
-  .neon-red {
-    --card-colour: #ff3b4a;
   }
 
   @keyframes flip-in {

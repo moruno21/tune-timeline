@@ -28,6 +28,10 @@ _Avoid_: Preview, fragment, clip
 The revealed face of a Song, showing artist, year and title.
 _Avoid_: Answer, result
 
+**Card colour**:
+The colour of a Card, set by its Song's decade: one colour per decade, with every Song before 1960 sharing one. It is the only colour code in the game; Decks have no colour of their own.
+_Avoid_: Decade colour, Deck colour
+
 **Reveal**:
 The moment the Card is shown after the players finish guessing.
 _Avoid_: Flip, show answer
