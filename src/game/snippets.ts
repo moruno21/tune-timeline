@@ -69,21 +69,40 @@ export async function findSnippetUrl(
   transport: HttpTransport,
   storage: KeyValueStorage,
 ): Promise<string | undefined> {
+  let unreachableProvider = false
   const cachedSource = readSnippetSource(song, storage)
   if (cachedSource) {
-    const freshUrl = await fetchPreviewUrl(cachedSource, transport)
+    const freshUrl = await fetchPreviewUrl(cachedSource, transport).catch(() => {
+      unreachableProvider = true
+      return undefined
+    })
     if (freshUrl) return freshUrl
   }
-  const match = await findStudioRecording(song, transport)
-  if (match) storage.set(snippetSourceKey(song), JSON.stringify(match.source))
-  return match?.previewUrl
+  const match = await findStudioRecording(song, transport).catch(() => {
+    unreachableProvider = true
+    return undefined
+  })
+  if (match) {
+    storage.set(snippetSourceKey(song), JSON.stringify(match.source))
+    return match.previewUrl
+  }
+  if (unreachableProvider) throw new Error(`No provider could be reached for ${song.spotifyId}`)
+  return undefined
 }
 
 export async function findStudioRecording(song: Song, transport: HttpTransport): Promise<Candidate | undefined> {
-  return (
-    earliestStudioRecording(song, await searchItunes(song, transport)) ??
-    earliestStudioRecording(song, await searchDeezer(song, transport))
-  )
+  let unreachableProvider = false
+  for (const search of [searchItunes, searchDeezer]) {
+    const candidates = await search(song, transport).catch(() => undefined)
+    if (!candidates) {
+      unreachableProvider = true
+      continue
+    }
+    const match = earliestStudioRecording(song, candidates)
+    if (match) return match
+  }
+  if (unreachableProvider) throw new Error(`No provider could be reached for ${song.spotifyId}`)
+  return undefined
 }
 
 function snippetSourceKey(song: Song): string {

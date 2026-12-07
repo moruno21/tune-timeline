@@ -73,7 +73,10 @@ describe('checkSongs', () => {
     )
 
     expect(checks.map((check) => check.outcome.kind)).toEqual(['failed', 'matched'])
-    expect(checks[0].outcome).toMatchObject({ reason: expect.stringContaining('itunes.apple.com') })
+    expect(checks[0].outcome).toEqual({
+      kind: 'failed',
+      reason: 'No provider could be reached for 0aaaaaaaaaaaaaaaaaaaaa',
+    })
   })
 
   it('prints one line per Song with its match or none', () => {
