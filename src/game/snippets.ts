@@ -87,7 +87,12 @@ function snippetSourceKey(song: Song): string {
 
 function readSnippetSource(song: Song, storage: KeyValueStorage): SnippetSource | undefined {
   const stored = storage.get(snippetSourceKey(song))
-  return stored ? (JSON.parse(stored) as SnippetSource) : undefined
+  if (!stored) return undefined
+  try {
+    return JSON.parse(stored) as SnippetSource
+  } catch {
+    return undefined
+  }
 }
 
 async function fetchPreviewUrl(source: SnippetSource, transport: HttpTransport): Promise<string | undefined> {

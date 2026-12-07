@@ -189,4 +189,15 @@ describe('Snippet lookup', () => {
       snippetUrl: deezerSober.data.find((track) => track.id === 722093132)?.preview,
     })
   })
+
+  it('searches again when the cached provider id is unreadable', async () => {
+    const storage = new InMemoryStorage()
+    storage.set('snippetSource:4u7EnebtmKWzUH433cf5Qv', '{not json')
+    const transport = new FakeTransport()
+    transport.respond(itunesSearch('Eric Clapton Layla'), itunesLayla)
+
+    const turn = await playOneTurn(deckOf('Layla', 1970, 'Eric Clapton'), transport, storage)
+
+    expect(turn).toMatchObject({ phase: 'playing', snippetUrl: itunesPreview(itunesLayla, 1440912844) })
+  })
 })
