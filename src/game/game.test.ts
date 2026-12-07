@@ -415,9 +415,16 @@ back,not a link,,abc,
       entity: 'song',
       limit: '10',
     })
-    transport.respond(`https://itunes.apple.com/search?${query}`, {
-      results: [{ previewUrl: 'https://snippets.example/hello-goodbye.m4a' }],
-    })
+    const track = {
+      trackId: 1,
+      artistName: 'Lennon, McCartney',
+      trackName: 'Hello, "Goodbye"',
+      collectionName: 'Album',
+      releaseDate: '1967-11-24T12:00:00Z',
+      previewUrl: 'https://snippets.example/hello-goodbye.m4a',
+    }
+    transport.respond(`https://itunes.apple.com/search?${query}`, { results: [track] })
+    transport.respond(`https://itunes.apple.com/lookup?id=${track.trackId}&country=ES`, { results: [track] })
     const { game, clock } = setupDeck(
       `type,url,top,center,bottom
 song,https://open.spotify.com/track/AAAAAAAAAAAAAAAAAAAAAA,"Hello, ""Goodbye""",1967,"Lennon, McCartney"`,
