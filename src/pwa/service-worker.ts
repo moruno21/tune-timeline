@@ -5,7 +5,7 @@ export interface PrecacheManifest {
 }
 
 interface WorkerCache {
-  addAll(urls: string[]): Promise<void>
+  addAll(requests: Request[]): Promise<void>
   match(request: Request | string, options?: { ignoreVary?: boolean }): Promise<Response | undefined>
 }
 
@@ -35,6 +35,7 @@ export interface WorkerScope {
 }
 
 const CACHE_PREFIX = 'temazo-'
+const NAVIGATION_TIMEOUT_MILLISECONDS = 3000
 
 export function handleServiceWorkerEvents(scope: WorkerScope, manifest: PrecacheManifest): void {
   const cacheName = `${CACHE_PREFIX}${manifest.version}`
@@ -43,7 +44,7 @@ export function handleServiceWorkerEvents(scope: WorkerScope, manifest: Precache
     event.waitUntil(
       scope.caches
         .open(cacheName)
-        .then((cache) => cache.addAll(manifest.urls))
+        .then((cache) => cache.addAll(manifest.urls.map((url) => new Request(new URL(url, scope.origin), { cache: 'reload' }))))
         .then(() => scope.skipWaiting()),
     )
   })
@@ -63,7 +64,7 @@ export function handleServiceWorkerEvents(scope: WorkerScope, manifest: Precache
 
   scope.addEventListener('fetch', (event) => {
     const { request } = event
-    if (request.method !== 'GET' || new URL(request.url).origin !== scope.origin) return
+    if (request.method !== 'GET' || request.headers.has('Range') || new URL(request.url).origin !== scope.origin) return
     if (request.mode === 'navigate') {
       event.respondWith(loadAppShell(request))
       return
@@ -72,14 +73,15 @@ export function handleServiceWorkerEvents(scope: WorkerScope, manifest: Precache
   })
 
   async function loadAppShell(request: Request): Promise<Response> {
+    const network = scope.fetch(request)
+    const networkOrTimeout = Promise.race([
+      network,
+      new Promise<undefined>((resolve) => setTimeout(resolve, NAVIGATION_TIMEOUT_MILLISECONDS)),
+    ]).catch(() => undefined)
+    const response = await networkOrTimeout
+    if (response) return response
     const cache = await scope.caches.open(cacheName)
-    try {
-      return await scope.fetch(request)
-    } catch (error) {
-      const appShell = await cache.match(manifest.appShell)
-      if (appShell) return appShell
-      throw error
-    }
+    return (await cache.match(manifest.appShell)) ?? network
   }
 
   async function loadAsset(request: Request): Promise<Response> {

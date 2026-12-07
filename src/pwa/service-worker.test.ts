@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { handleServiceWorkerEvents, type PrecacheManifest, type WorkerScope } from './service-worker'
 
 const ORIGIN = 'https://moruno21.github.io'
@@ -12,6 +12,7 @@ const manifest: PrecacheManifest = {
 
 function createFakeCaches() {
   const stores = new Map<string, Map<string, Response>>()
+  const precacheRequests: Request[] = []
   const openStore = (name: string) => {
     if (!stores.has(name)) stores.set(name, new Map())
     return stores.get(name)!
@@ -20,8 +21,11 @@ function createFakeCaches() {
     async open(name: string) {
       const store = openStore(name)
       return {
-        async addAll(urls: string[]) {
-          for (const url of urls) store.set(new URL(url, ORIGIN).href, new Response(`cached ${url}`))
+        async addAll(requests: Request[]) {
+          for (const request of requests) {
+            precacheRequests.push(request)
+            store.set(request.url, new Response(`cached ${new URL(request.url).pathname}`))
+          }
         },
         async match(request: Request | string) {
           return store.get(new URL(typeof request === 'string' ? request : request.url, ORIGIN).href)?.clone()
@@ -35,14 +39,14 @@ function createFakeCaches() {
       return stores.delete(name)
     },
   }
-  return { caches, stores }
+  return { caches, stores, precacheRequests }
 }
 
 type Network = (request: Request) => Promise<Response>
 
 function createWorker(network: Network) {
   const listeners = new Map<string, (event: never) => void>()
-  const { caches, stores } = createFakeCaches()
+  const { caches, stores, precacheRequests } = createFakeCaches()
   const scope: WorkerScope = {
     origin: ORIGIN,
     caches,
@@ -65,7 +69,7 @@ function createWorker(network: Network) {
     return response
   }
 
-  return { dispatchLifecycle, dispatchFetch, stores }
+  return { dispatchLifecycle, dispatchFetch, stores, precacheRequests }
 }
 
 const offline: Network = () => Promise.reject(new TypeError('Failed to fetch'))
@@ -77,6 +81,39 @@ function navigation(path: string): Request {
 }
 
 describe('service worker', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('precaches each deploy from the server, not from the browser HTTP cache', async () => {
+    const worker = createWorker(offline)
+    await worker.dispatchLifecycle('install')
+
+    expect(worker.precacheRequests.map((request) => [new URL(request.url).pathname, request.cache])).toEqual(
+      manifest.urls.map((url) => [url, 'reload']),
+    )
+  })
+
+  it('opens the app shell when the network hangs', async () => {
+    vi.useFakeTimers()
+    const worker = createWorker(() => new Promise<Response>(() => {}))
+    await worker.dispatchLifecycle('install')
+
+    const response = worker.dispatchFetch(navigation(BASE))
+    await vi.advanceTimersByTimeAsync(5000)
+
+    expect(await (await response)?.text()).toBe(`cached ${BASE}index.html`)
+  })
+
+  it('leaves media range requests to the network', async () => {
+    const worker = createWorker(offline)
+    await worker.dispatchLifecycle('install')
+
+    const response = await worker.dispatchFetch(new Request(`${ORIGIN}${BASE}silent.wav`, { headers: { Range: 'bytes=0-1' } }))
+
+    expect(response).toBeUndefined()
+  })
+
   it('opens the app shell without network once installed', async () => {
     const worker = createWorker(offline)
     await worker.dispatchLifecycle('install')

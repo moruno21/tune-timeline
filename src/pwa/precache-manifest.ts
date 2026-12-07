@@ -8,25 +8,26 @@ export interface DeployedFile {
 interface DeployContents {
   base: string
   files: DeployedFile[]
-  publicFiles: string[]
 }
 
 export const SERVICE_WORKER_FILE_NAME = 'sw.js'
 const APP_SHELL_FILE_NAME = 'index.html'
 
-export function buildPrecacheManifest({ base, files, publicFiles }: DeployContents): PrecacheManifest {
+export function buildPrecacheManifest({ base, files }: DeployContents): PrecacheManifest {
   const deployedFiles = files
     .filter(({ fileName }) => fileName !== SERVICE_WORKER_FILE_NAME && !fileName.endsWith('.map'))
     .sort((left, right) => left.fileName.localeCompare(right.fileName))
-  const fileNames = [...deployedFiles.map(({ fileName }) => fileName), ...publicFiles].sort()
+  if (!deployedFiles.some(({ fileName }) => fileName === APP_SHELL_FILE_NAME)) {
+    throw new Error(`The deploy has no ${APP_SHELL_FILE_NAME} to serve offline`)
+  }
   return {
-    version: fingerprint(deployedFiles, publicFiles),
+    version: fingerprint(deployedFiles),
     appShell: `${base}${APP_SHELL_FILE_NAME}`,
-    urls: fileNames.map((fileName) => `${base}${fileName}`),
+    urls: deployedFiles.map(({ fileName }) => `${base}${fileName}`),
   }
 }
 
-function fingerprint(files: DeployedFile[], publicFiles: string[]): string {
+function fingerprint(files: DeployedFile[]): string {
   const encoder = new TextEncoder()
   let hash = 0x811c9dc5
   const mix = (content: string | Uint8Array) => {
@@ -38,6 +39,5 @@ function fingerprint(files: DeployedFile[], publicFiles: string[]): string {
     mix(fileName)
     mix(content)
   }
-  publicFiles.forEach(mix)
   return hash.toString(16).padStart(8, '0')
 }

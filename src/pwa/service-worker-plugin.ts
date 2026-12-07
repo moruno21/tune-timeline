@@ -6,6 +6,7 @@ const MANIFEST_PLACEHOLDER = '__PRECACHE_MANIFEST__'
 
 export function serviceWorker({ entry, publicFiles }: { entry: string; publicFiles: string[] }): Plugin {
   let base = '/'
+  let publicDir = ''
   return {
     name: 'temazo-service-worker',
     apply: 'build',
@@ -22,17 +23,21 @@ export function serviceWorker({ entry, publicFiles }: { entry: string; publicFil
     }),
     configResolved: (config) => {
       base = config.base
+      publicDir = config.publicDir
     },
     generateBundle: {
       order: 'post',
-      handler(_options, bundle) {
+      async handler(_options, bundle) {
         const serviceWorkerChunk = bundle[SERVICE_WORKER_FILE_NAME]
         if (serviceWorkerChunk?.type !== 'chunk') this.error(`${SERVICE_WORKER_FILE_NAME} was not bundled`)
-        const files = Object.values(bundle).map((output) => ({
+        const bundledFiles = Object.values(bundle).map((output) => ({
           fileName: output.fileName,
           content: output.type === 'chunk' ? output.code : output.source,
         }))
-        const manifest = buildPrecacheManifest({ base, files, publicFiles })
+        const copiedPublicFiles = await Promise.all(
+          publicFiles.map(async (fileName) => ({ fileName, content: await this.fs.readFile(`${publicDir}/${fileName}`) })),
+        )
+        const manifest = buildPrecacheManifest({ base, files: [...bundledFiles, ...copiedPublicFiles] })
         serviceWorkerChunk.code = serviceWorkerChunk.code.replaceAll(MANIFEST_PLACEHOLDER, JSON.stringify(manifest))
       },
     },
