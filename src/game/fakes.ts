@@ -2,12 +2,22 @@ import type { Clock, HttpTransport, KeyValueStorage, RandomSource } from './depe
 
 export class FakeTransport implements HttpTransport {
   private readonly responses = new Map<string, unknown>()
+  readonly requests: string[] = []
 
   respond(url: string, body: unknown): void {
     this.responses.set(url, body)
   }
 
   async getJson(url: string): Promise<unknown> {
+    return this.recorded(url)
+  }
+
+  async getJsonp(url: string): Promise<unknown> {
+    return this.recorded(url)
+  }
+
+  private recorded(url: string): unknown {
+    this.requests.push(url)
     if (!this.responses.has(url)) throw new Error(`No recorded response for ${url}`)
     return this.responses.get(url)
   }
@@ -22,6 +32,10 @@ export class InMemoryStorage implements KeyValueStorage {
 
   set(key: string, value: string): void {
     this.values.set(key, value)
+  }
+
+  storedValues(): string[] {
+    return [...this.values.values()]
   }
 }
 
