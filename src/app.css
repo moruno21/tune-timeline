@@ -115,23 +115,51 @@ button:active {
   text-decoration: underline;
 }
 
-.settings h1,
-.settings h2 {
+.settings h1 {
   margin: 0;
-}
-
-.silent-songs {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: grid;
-  gap: 8px;
-  width: min(84vw, 340px);
-  color: #e0e0ee;
 }
 
 .notice {
   margin: 0;
   text-align: center;
   color: #b8b8c8;
+}
+
+.rejected,
+.silent-songs {
+  display: grid;
+  gap: 12px;
+  width: min(84vw, 340px);
+  text-align: left;
+}
+
+.rejected h2,
+.silent-songs h2 {
+  margin: 0;
+  font-size: 1.1rem;
+  color: var(--neon-cyan);
+}
+
+.rejected ul,
+.silent-songs ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rejected li,
+.silent-songs li {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.rejected code {
+  color: #b8b8c8;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
 }

@@ -1,4 +1,4 @@
-import { parseDeck, type Song } from './deck'
+import { parseDeck, type RejectedRow, type Song } from './deck'
 import type { Clock, HttpTransport, KeyValueStorage, RandomSource } from './dependencies'
 import { findSnippetUrl } from './snippets'
 
@@ -36,11 +36,14 @@ export class Game {
   private currentTurn: Turn = { phase: 'idle' }
   private currentSong: Song | undefined
   private readonly deck: Song[]
+  readonly rejectedRows: RejectedRow[]
   private readonly listeners = new Set<(turn: Turn) => void>()
   private upcoming: Promise<Upcoming | undefined> | undefined
 
   constructor(private readonly dependencies: GameDependencies) {
-    this.deck = parseDeck(dependencies.deckCsv)
+    const { songs, rejectedRows } = parseDeck(dependencies.deckCsv)
+    this.deck = songs
+    this.rejectedRows = rejectedRows
     this.prefetch()
   }
 

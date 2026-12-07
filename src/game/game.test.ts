@@ -310,3 +310,134 @@ describe('Draw order', () => {
     expect([...(await drawTitles(game, clock, 4))].sort()).toEqual(SMALL_DECK_TITLES)
   })
 })
+
+function setupDeck(deckCsv: string, transport = smallDeckTransport()) {
+  const clock = new FakeClock()
+  const game = createGame({
+    deckCsv,
+    transport,
+    storage: new InMemoryStorage(),
+    random: seededRandom(42),
+    clock,
+  })
+  return { game, clock }
+}
+
+describe('Deck parsing', () => {
+  it('rejects a row without a valid Spotify track link and still loads the rest of the Deck', async () => {
+    const { game, clock } = setupDeck(`type,url,top,center,bottom
+song,https://open.spotify.com/track/AAAAAAAAAAAAAAAAAAAAAA,Song A,1961,Artist A
+song,https://example.com/not-spotify,Broken Song,1970,Broken Artist
+song,https://open.spotify.com/track/BBBBBBBBBBBBBBBBBBBBBB,Song B,1972,Artist B`)
+
+    expect(game.rejectedRows).toEqual([
+      {
+        line: 3,
+        row: 'song,https://example.com/not-spotify,Broken Song,1970,Broken Artist',
+        reason: 'invalid-spotify-link',
+      },
+    ])
+    expect([...(await drawTitles(game, clock, 2))].sort()).toEqual(['Song A', 'Song B'])
+  })
+
+  it.each(['', 'nineteen seventy', '1970s', '19.5', '0', '99999'])(
+    'rejects a row whose year is not a four-digit year (%j)',
+    async (year) => {
+      const { game, clock } = setupDeck(`type,url,top,center,bottom
+song,https://open.spotify.com/track/CCCCCCCCCCCCCCCCCCCCCC,Broken Song,${year},Artist C
+song,https://open.spotify.com/track/AAAAAAAAAAAAAAAAAAAAAA,Song A,1961,Artist A`)
+
+      expect(game.rejectedRows).toEqual([
+        {
+          line: 2,
+          row: `song,https://open.spotify.com/track/CCCCCCCCCCCCCCCCCCCCCC,Broken Song,${year},Artist C`,
+          reason: 'invalid-year',
+        },
+      ])
+      expect(await drawTitles(game, clock, 1)).toEqual(['Song A'])
+    },
+  )
+
+  it('accepts Spotify track links with a share query, a localised path, no scheme, www or as a URI', async () => {
+    const { game, clock } = setupDeck(`type,url,top,center,bottom
+song,https://open.spotify.com/track/AAAAAAAAAAAAAAAAAAAAAA?si=1a2b3c4d5e6f,Song A,1961,Artist A
+song,https://open.spotify.com/intl-es/track/BBBBBBBBBBBBBBBBBBBBBB,Song B,1972,Artist B
+song,spotify:track:CCCCCCCCCCCCCCCCCCCCCC,Song C,1983,Artist C
+song,https://open.spotify.com/album/DDDDDDDDDDDDDDDDDDDDDD,Song D,1994,Artist D
+song,open.spotify.com/track/DDDDDDDDDDDDDDDDDDDDDD,Song D,1994,Artist D`)
+
+    expect(game.rejectedRows.map(({ line, reason }) => ({ line, reason }))).toEqual([
+      { line: 5, reason: 'invalid-spotify-link' },
+    ])
+    expect([...(await drawTitles(game, clock, 4))].sort()).toEqual(SMALL_DECK_TITLES)
+  })
+
+  it('accepts a www Spotify track link', async () => {
+    const { game, clock } = setupDeck(`type,url,top,center,bottom
+song,http://www.open.spotify.com/track/AAAAAAAAAAAAAAAAAAAAAA,Song A,1961,Artist A`)
+
+    expect(game.rejectedRows).toEqual([])
+    expect(await drawTitles(game, clock, 1)).toEqual(['Song A'])
+  })
+
+  it('rejects a row repeating the Spotify track of an earlier row', async () => {
+    const { game, clock } = setupDeck(`type,url,top,center,bottom
+song,https://open.spotify.com/track/AAAAAAAAAAAAAAAAAAAAAA,Song A,1961,Artist A
+song,https://open.spotify.com/track/AAAAAAAAAAAAAAAAAAAAAA?si=abc,Song A again,1961,Artist A`)
+
+    expect(game.rejectedRows.map(({ line, reason }) => ({ line, reason }))).toEqual([
+      { line: 3, reason: 'duplicate-song' },
+    ])
+    expect(await drawTitles(game, clock, 1)).toEqual(['Song A'])
+    await game.nextSong()
+    expect(game.turn).toEqual({ phase: 'exhausted' })
+  })
+
+  it('ignores rows whose type is not song and blank lines without rejecting them', async () => {
+    const { game, clock } = setupDeck(`type,url,top,center,bottom
+title,,Temazo,,
+song,https://open.spotify.com/track/AAAAAAAAAAAAAAAAAAAAAA,Song A,1961,Artist A
+
+back,not a link,,abc,
+`)
+
+    expect(game.rejectedRows).toEqual([])
+    expect(await drawTitles(game, clock, 1)).toEqual(['Song A'])
+    await game.nextSong()
+    expect(game.turn).toEqual({ phase: 'exhausted' })
+  })
+
+  it('reads quoted fields that contain commas', async () => {
+    const transport = new FakeTransport()
+    const query = new URLSearchParams({
+      term: 'Lennon, McCartney Hello, "Goodbye"',
+      country: 'ES',
+      entity: 'song',
+      limit: '10',
+    })
+    const track = {
+      trackId: 1,
+      artistName: 'Lennon, McCartney',
+      trackName: 'Hello, "Goodbye"',
+      collectionName: 'Album',
+      releaseDate: '1967-11-24T12:00:00Z',
+      previewUrl: 'https://snippets.example/hello-goodbye.m4a',
+    }
+    transport.respond(`https://itunes.apple.com/search?${query}`, { results: [track] })
+    transport.respond(`https://itunes.apple.com/lookup?id=${track.trackId}&country=ES`, { results: [track] })
+    const { game, clock } = setupDeck(
+      `type,url,top,center,bottom
+song,https://open.spotify.com/track/AAAAAAAAAAAAAAAAAAAAAA,"Hello, ""Goodbye""",1967,"Lennon, McCartney"`,
+      transport,
+    )
+
+    await startPlaying(game, clock)
+    game.reveal()
+
+    expect(game.rejectedRows).toEqual([])
+    expect(game.turn).toEqual({
+      phase: 'revealed',
+      card: { artist: 'Lennon, McCartney', year: 1967, title: 'Hello, "Goodbye"' },
+    })
+  })
+})

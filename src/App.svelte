@@ -2,12 +2,19 @@
   import { onDestroy } from 'svelte'
   import { fetchTransport, localStorageStorage, mathRandom, realClock } from './browser-dependencies'
   import defaultDeckCsv from './game/default-deck.csv?raw'
+  import type { RejectionReason } from './game/deck'
   import { createGame, type Card, type Turn } from './game/game'
   import Equalizer from './Equalizer.svelte'
   import { hideSongFromSystem } from './no-spoilers'
   import SongCard from './SongCard.svelte'
 
   const SILENT_SOURCE = `${import.meta.env.BASE_URL}silent.wav`
+
+  const REJECTION_MESSAGES: Record<RejectionReason, string> = {
+    'invalid-spotify-link': 'Enlace de Spotify no válido',
+    'invalid-year': 'Año no válido',
+    'duplicate-song': 'Canción repetida',
+  }
 
   const game = createGame({
     deckCsv: defaultDeckCsv,
@@ -83,18 +90,37 @@
         {#if reshuffled}
           <p class="notice">Mazo barajado</p>
         {/if}
+      </div>
+      <section class="rejected">
+        <h2>Filas descartadas del CSV</h2>
+        {#if game.rejectedRows.length === 0}
+          <p class="notice">Todas las filas del CSV son válidas</p>
+        {:else}
+          <ul>
+            {#each game.rejectedRows as rejected (rejected.line)}
+              <li>
+                <strong>Línea {rejected.line}: {REJECTION_MESSAGES[rejected.reason]}</strong>
+                <code>{rejected.row}</code>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      </section>
+      <section class="silent-songs">
+        <h2>Canciones sin audio</h2>
+        {#if silentSongs.length === 0}
+          <p class="notice">Todas las canciones tienen audio</p>
+        {:else}
+          <ul>
+            {#each silentSongs as song, index (index)}
+              <li>{song.artist} · {song.title} · {song.year}</li>
+            {/each}
+          </ul>
+        {/if}
+      </section>
+      <div class="controls">
         <button onclick={() => (settingsOpen = false)}>Volver</button>
       </div>
-      <h2>Canciones sin audio</h2>
-      {#if silentSongs.length === 0}
-        <p class="notice">Todas las canciones tienen audio</p>
-      {:else}
-        <ul class="silent-songs">
-          {#each silentSongs as song (`${song.artist}|${song.title}|${song.year}`)}
-            <li>{song.artist} · {song.title} · {song.year}</li>
-          {/each}
-        </ul>
-      {/if}
     </section>
   {:else if turn.phase === 'idle'}
     <section class="home">
