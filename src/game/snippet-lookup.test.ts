@@ -32,6 +32,7 @@ const deckOf = (title: string, year: number, artist: string, spotifyId = '4u7Ene
 async function playOneTurn(deckCsv: string, transport: FakeTransport, storage = new InMemoryStorage()) {
   const clock = new FakeClock()
   const game = createGame({ deckCsv, transport, storage, random: fixedRandom(0), clock })
+  game.reshuffle()
   const turnStarted = game.nextSong()
   clock.advance(3000)
   await turnStarted
@@ -115,6 +116,7 @@ describe('Snippet lookup', () => {
     clock.advance(3000)
     await firstTurn
     game.reveal()
+    game.reshuffle()
 
     const secondTurn = game.nextSong()
     clock.advance(3000)
