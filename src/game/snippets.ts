@@ -26,7 +26,7 @@ type DeezerTrack = {
 
 type DeezerSearchResponse = { data: DeezerTrack[] }
 
-type Candidate = {
+export type Candidate = {
   source: SnippetSource
   artist: string
   title: string
@@ -74,11 +74,16 @@ export async function findSnippetUrl(
     const freshUrl = await fetchPreviewUrl(cachedSource, transport)
     if (freshUrl) return freshUrl
   }
-  const match =
-    earliestStudioRecording(song, await searchItunes(song, transport)) ??
-    earliestStudioRecording(song, await searchDeezer(song, transport))
+  const match = await findStudioRecording(song, transport)
   if (match) storage.set(snippetSourceKey(song), JSON.stringify(match.source))
   return match?.previewUrl
+}
+
+export async function findStudioRecording(song: Song, transport: HttpTransport): Promise<Candidate | undefined> {
+  return (
+    earliestStudioRecording(song, await searchItunes(song, transport)) ??
+    earliestStudioRecording(song, await searchDeezer(song, transport))
+  )
 }
 
 function snippetSourceKey(song: Song): string {
