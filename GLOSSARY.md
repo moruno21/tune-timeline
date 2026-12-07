@@ -5,16 +5,20 @@ A private, Hitster-style music guessing party game: the app plays a short piece 
 ## Language
 
 **Song**:
-One entry players have to guess, identified by its Spotify track id and described by its title, release year and artist.
+One entry players have to guess, identified by its artist and title and described by its original release year; it may also carry a Spotify link.
 _Avoid_: Track, tune, row
 
 **Deck**:
-The full set of Songs the app draws from; one CSV file is one Deck.
+A themed set of Songs, usually one music genre; one CSV file is one Deck. Players select one or more Decks and a game draws from all of them, each Song at most once.
 _Avoid_: Playlist, list, catalogue
 
-**Default Deck**:
-The Deck shipped with the app; an imported Deck replaces it until the players switch back.
-_Avoid_: Built-in list
+**Included Deck**:
+A Deck shipped with the app, curated around one genre or theme. An imported Deck sits alongside the Included Decks and is selected the same way.
+_Avoid_: Default Deck, built-in list
+
+**Decade filter**:
+The decades players allow in a game; only Songs released in an allowed decade are drawn from the selected Decks.
+_Avoid_: Era, period
 
 **Snippet**:
 The short audio excerpt of a Song (usually 30 seconds) that plays during a turn.
