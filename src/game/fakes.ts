@@ -2,10 +2,16 @@ import type { Clock, HttpTransport, KeyValueStorage, RandomSource } from './depe
 
 export class FakeTransport implements HttpTransport {
   private readonly responses = new Map<string, unknown>()
+  private readonly failures = new Set<string>()
   readonly requests: string[] = []
 
   respond(url: string, body: unknown): void {
+    this.failures.delete(url)
     this.responses.set(url, body)
+  }
+
+  fail(url: string): void {
+    this.failures.add(url)
   }
 
   async getJson(url: string): Promise<unknown> {
@@ -18,6 +24,7 @@ export class FakeTransport implements HttpTransport {
 
   private recorded(url: string): unknown {
     this.requests.push(url)
+    if (this.failures.has(url)) throw new Error(`Network failure for ${url}`)
     if (!this.responses.has(url)) throw new Error(`No recorded response for ${url}`)
     return this.responses.get(url)
   }

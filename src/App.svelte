@@ -3,7 +3,7 @@
   import { fetchTransport, localStorageStorage, mathRandom, realClock } from './browser-dependencies'
   import defaultDeckCsv from './game/default-deck.csv?raw'
   import type { RejectionReason } from './game/deck'
-  import { createGame, type Turn } from './game/game'
+  import { createGame, type Card, type Turn } from './game/game'
   import Equalizer from './Equalizer.svelte'
   import { hideSongFromSystem } from './no-spoilers'
   import SongCard from './SongCard.svelte'
@@ -28,6 +28,7 @@
   let turn = $state<Turn>(game.turn)
   let settingsOpen = $state(false)
   let reshuffled = $state(false)
+  let silentSongs = $state<Card[]>([])
   let startedTake: { snippetUrl: string; take: number } | undefined
 
   const unsubscribe = game.subscribe((next) => {
@@ -65,6 +66,7 @@
 
   function openSettings() {
     reshuffled = false
+    silentSongs = game.silentSongs
     settingsOpen = true
   }
 
@@ -104,6 +106,18 @@
           </ul>
         {/if}
       </section>
+      <section class="silent-songs">
+        <h2>Canciones sin audio</h2>
+        {#if silentSongs.length === 0}
+          <p class="notice">Todas las canciones tienen audio</p>
+        {:else}
+          <ul>
+            {#each silentSongs as song, index (index)}
+              <li>{song.artist} · {song.title} · {song.year}</li>
+            {/each}
+          </ul>
+        {/if}
+      </section>
       <div class="controls">
         <button onclick={() => (settingsOpen = false)}>Volver</button>
       </div>
@@ -118,6 +132,13 @@
       <p class="status">¡Se acabaron los temazos!</p>
       <div class="controls">
         <button class="reveal" onclick={() => game.reshuffle()}>Barajar de nuevo</button>
+      </div>
+    </section>
+  {:else if turn.phase === 'offline'}
+    <section class="offline">
+      <p class="status">Necesitas conexión para escuchar los temazos</p>
+      <div class="controls">
+        <button class="reveal" onclick={startTurn}>Reintentar</button>
       </div>
     </section>
   {:else if turn.phase === 'countdown'}
