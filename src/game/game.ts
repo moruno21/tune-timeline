@@ -18,6 +18,8 @@ export type Card = Pick<Song, 'artist' | 'year' | 'title'>
 
 export type DeckChoice = { id: string; name: string; selected: boolean }
 
+export type DecadeChoice = { decade: number; allowed: boolean }
+
 type Upcoming = { kind: 'song'; song: Song; snippetUrl: string } | { kind: 'exhausted' }
 
 export type GameDependencies = {
@@ -36,6 +38,7 @@ const SILENT_SONGS_KEY = 'temazo.silentSongIds'
 const LEGACY_SPOTIFY_ID_KEYS = ['temazo.drawOrder', 'temazo.silentSongs']
 const DIFFICULTY_KEY = 'temazo.difficulty'
 const DESELECTED_DECKS_KEY = 'temazo.deselectedDeckIds'
+const DISALLOWED_DECADES_KEY = 'temazo.disallowedDecades'
 
 export function createGame(dependencies: GameDependencies): Game {
   return new Game(dependencies)
@@ -70,6 +73,19 @@ export class Game {
     const deselectedIds = this.loadDeselectedDeckIds().filter((id) => id !== deckId)
     if (!selected) deselectedIds.push(deckId)
     this.dependencies.storage.set(DESELECTED_DECKS_KEY, JSON.stringify(deselectedIds))
+    this.prefetch()
+  }
+
+  get decades(): DecadeChoice[] {
+    const decades = [...new Set(this.availableSongs().map(({ year }) => decadeOf(year)))].sort((a, b) => a - b)
+    const disallowedDecades = this.loadDisallowedDecades()
+    return decades.map((decade) => ({ decade, allowed: !disallowedDecades.includes(decade) }))
+  }
+
+  setDecadeAllowed(decade: number, allowed: boolean): void {
+    const disallowedDecades = this.loadDisallowedDecades().filter((disallowed) => disallowed !== decade)
+    if (!allowed) disallowedDecades.push(decade)
+    this.dependencies.storage.set(DISALLOWED_DECADES_KEY, JSON.stringify(disallowedDecades))
     this.prefetch()
   }
 
@@ -220,9 +236,18 @@ export class Game {
   }
 
   private pool(): Song[] {
+    const disallowedDecades = this.loadDisallowedDecades()
+    return this.selectedSongs().filter(({ year }) => !disallowedDecades.includes(decadeOf(year)))
+  }
+
+  private selectedSongs(): Song[] {
     if (this.importedDeck) return this.importedDeck.songs
     const deselectedIds = this.loadDeselectedDeckIds()
     return uniqueSongs(this.includedDecks.filter(({ id }) => !deselectedIds.includes(id)).flatMap(({ songs }) => songs))
+  }
+
+  private loadDisallowedDecades(): number[] {
+    return parseDecades(this.dependencies.storage.get(DISALLOWED_DECADES_KEY)) ?? []
   }
 
   private poolIds(): string[] {
@@ -285,6 +310,10 @@ export class Game {
   }
 }
 
+function decadeOf(year: number): number {
+  return Math.floor(year / 10) * 10
+}
+
 type StoredDrawOrder = { deck: string[]; remaining: string[] }
 
 function uniqueSongs(songs: Song[]): Song[] {
@@ -314,6 +343,16 @@ function parseIds(stored: string | null): string[] | undefined {
   try {
     const parsed: unknown = JSON.parse(stored)
     return isSongIdList(parsed) ? parsed : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function parseDecades(stored: string | null): number[] | undefined {
+  if (stored === null) return undefined
+  try {
+    const parsed: unknown = JSON.parse(stored)
+    return Array.isArray(parsed) && parsed.every(Number.isInteger) ? parsed : undefined
   } catch {
     return undefined
   }
