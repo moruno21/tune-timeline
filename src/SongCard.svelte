@@ -1,15 +1,36 @@
 <script lang="ts">
-  import { cardColour } from './game/card-colour'
+  import confetti from 'canvas-confetti'
+  import { onMount } from 'svelte'
+  import { CARD_COLOURS, cardColour, cardInk } from './game/card-colour'
   import type { Card } from './game/game'
 
   let { card }: { card: Card } = $props()
+
+  const ARCADE_ACCENTS = ['#ffe14d', '#ff3b5c', '#2d9cff', '#2ecc71', '#c04bff', '#ffffff']
+
+  const colour = $derived(cardColour(card.year))
+
+  onMount(() => {
+    void confetti({
+      particleCount: 140,
+      spread: 90,
+      startVelocity: 45,
+      origin: { y: 0.6 },
+      colors: [CARD_COLOURS[colour], CARD_COLOURS[colour], ...ARCADE_ACCENTS],
+      disableForReducedMotion: true,
+    })
+  })
 </script>
 
 <div class="flipper">
   <div class="back" aria-hidden="true">
     <span>♪</span>
   </div>
-  <div class="front" style:--card-colour="var(--card-{cardColour(card.year)})">
+  <div
+    class="front"
+    style:--card-colour="var(--card-{colour})"
+    style:--card-ink={cardInk(colour) === 'dark' ? 'var(--ink)' : 'var(--text)'}
+  >
     <p class="artist">{card.artist}</p>
     <p class="year">{card.year}</p>
     <p class="title">{card.title}</p>
@@ -22,7 +43,7 @@
     width: min(84vw, 340px);
     aspect-ratio: 3 / 4;
     transform-style: preserve-3d;
-    animation: flip-in 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    animation: flip-in 0.9s cubic-bezier(0.34, 1.45, 0.64, 1) both;
   }
 
   .back,
@@ -50,7 +71,7 @@
     align-items: center;
     padding: 24px 20px;
     text-align: center;
-    color: var(--ink);
+    color: var(--card-ink);
     background: var(--card-colour);
     box-shadow: 0 8px 0 rgb(18 8 46 / 0.35);
   }
@@ -91,7 +112,16 @@
 
   @media (prefers-reduced-motion: reduce) {
     .flipper {
-      animation: none;
+      animation: fade-in 0.2s ease-out both;
+    }
+  }
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
     }
   }
 </style>
