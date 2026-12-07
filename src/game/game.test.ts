@@ -149,7 +149,7 @@ describe('Game', () => {
     })
   })
 
-  it('goes back to idle when the Snippet lookup fails', async () => {
+  it('shows the no-connection state when no provider can be reached', async () => {
     const clock = new FakeClock()
     const game = createGame({
       deckCsv: defaultDeckCsv,
@@ -163,7 +163,7 @@ describe('Game', () => {
     clock.advance(3000)
     await turnFinished
 
-    expect(game.turn).toEqual({ phase: 'idle' })
+    expect(game.turn).toEqual({ phase: 'offline' })
   })
 })
 
@@ -522,6 +522,27 @@ song,https://open.spotify.com/track/DDDDDDDDDDDDDDDDDDDDDD,Song D,199x,Artist D`
 
     expect(firstSession.game.rejectedRows).toEqual([])
     expect((await drawUntilExhausted(game, clock)).sort()).toEqual(['Song A', 'Song B'])
+  })
+
+  it('looks up the next Snippet from the new Deck right after a Deck change', async () => {
+    const transport = smallDeckTransport()
+    const game = createGame({
+      deckCsv: DEFAULT_DECK_AB_CSV,
+      transport,
+      storage: new InMemoryStorage(),
+      random: seededRandom(42),
+      clock: new FakeClock(),
+    })
+    await settle()
+    const requestsBeforeImport = transport.requests.length
+
+    game.importDeck(`type,url,top,center,bottom
+song,https://open.spotify.com/track/CCCCCCCCCCCCCCCCCCCCCC,Song C,1983,Artist C`)
+    await settle()
+
+    expect(transport.requests.slice(requestsBeforeImport)).toEqual([
+      'https://itunes.apple.com/search?term=Artist+C+Song+C&country=ES&entity=song&limit=10',
+    ])
   })
 
   it('keeps the current Deck and draw order when the imported CSV has no valid Song', async () => {

@@ -2,13 +2,14 @@ import type { Clock, HttpTransport, KeyValueStorage, RandomSource } from './game
 
 export const fetchTransport: HttpTransport = {
   async getJson(url) {
-    const response = await fetch(url)
+    const response = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MILLISECONDS) })
     if (!response.ok) throw new Error(`HTTP ${response.status} for ${url}`)
     return response.json()
   },
   getJsonp,
 }
 
+const FETCH_TIMEOUT_MILLISECONDS = 10000
 const JSONP_TIMEOUT_MILLISECONDS = 10000
 let jsonpCallbackCount = 0
 

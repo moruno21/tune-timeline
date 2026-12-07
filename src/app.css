@@ -66,6 +66,7 @@ button:active {
 .home,
 .settings,
 .exhausted,
+.offline,
 .playing,
 .card {
   display: grid;
@@ -144,20 +145,23 @@ button:active {
   color: #b8b8c8;
 }
 
-.rejected {
+.rejected,
+.silent-songs {
   display: grid;
   gap: 12px;
   width: min(84vw, 340px);
   text-align: left;
 }
 
-.rejected h2 {
+.rejected h2,
+.silent-songs h2 {
   margin: 0;
   font-size: 1.1rem;
   color: var(--neon-cyan);
 }
 
-.rejected ul {
+.rejected ul,
+.silent-songs ul {
   display: grid;
   gap: 8px;
   margin: 0;
@@ -165,7 +169,8 @@ button:active {
   list-style: none;
 }
 
-.rejected li {
+.rejected li,
+.silent-songs li {
   display: grid;
   gap: 4px;
   padding: 12px;
