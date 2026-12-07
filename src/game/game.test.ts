@@ -333,8 +333,8 @@ song,https://open.spotify.com/track/BBBBBBBBBBBBBBBBBBBBBB,Song B,1972,Artist B`
     expect([...(await drawTitles(game, clock, 2))].sort()).toEqual(['Song A', 'Song B'])
   })
 
-  it.each(['', 'nineteen seventy', '1970s', '19.5'])(
-    'rejects a row whose year is not a whole number (%j)',
+  it.each(['', 'nineteen seventy', '1970s', '19.5', '0', '99999'])(
+    'rejects a row whose year is not a four-digit year (%j)',
     async (year) => {
       const { game, clock } = setupDeck(`type,url,top,center,bottom
 song,https://open.spotify.com/track/CCCCCCCCCCCCCCCCCCCCCC,Broken Song,${year},Artist C
@@ -351,17 +351,26 @@ song,https://open.spotify.com/track/AAAAAAAAAAAAAAAAAAAAAA,Song A,1961,Artist A`
     },
   )
 
-  it('accepts Spotify track links copied with a share query, a localised path or as a URI', async () => {
+  it('accepts Spotify track links with a share query, a localised path, no scheme, www or as a URI', async () => {
     const { game, clock } = setupDeck(`type,url,top,center,bottom
 song,https://open.spotify.com/track/AAAAAAAAAAAAAAAAAAAAAA?si=1a2b3c4d5e6f,Song A,1961,Artist A
 song,https://open.spotify.com/intl-es/track/BBBBBBBBBBBBBBBBBBBBBB,Song B,1972,Artist B
 song,spotify:track:CCCCCCCCCCCCCCCCCCCCCC,Song C,1983,Artist C
-song,https://open.spotify.com/album/DDDDDDDDDDDDDDDDDDDDDD,Song D,1994,Artist D`)
+song,https://open.spotify.com/album/DDDDDDDDDDDDDDDDDDDDDD,Song D,1994,Artist D
+song,open.spotify.com/track/DDDDDDDDDDDDDDDDDDDDDD,Song D,1994,Artist D`)
 
     expect(game.rejectedRows.map(({ line, reason }) => ({ line, reason }))).toEqual([
       { line: 5, reason: 'invalid-spotify-link' },
     ])
-    expect([...(await drawTitles(game, clock, 3))].sort()).toEqual(['Song A', 'Song B', 'Song C'])
+    expect([...(await drawTitles(game, clock, 4))].sort()).toEqual(SMALL_DECK_TITLES)
+  })
+
+  it('accepts a www Spotify track link', async () => {
+    const { game, clock } = setupDeck(`type,url,top,center,bottom
+song,http://www.open.spotify.com/track/AAAAAAAAAAAAAAAAAAAAAA,Song A,1961,Artist A`)
+
+    expect(game.rejectedRows).toEqual([])
+    expect(await drawTitles(game, clock, 1)).toEqual(['Song A'])
   })
 
   it('rejects a row repeating the Spotify track of an earlier row', async () => {

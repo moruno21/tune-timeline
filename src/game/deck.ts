@@ -18,9 +18,9 @@ export type ParsedDeck = {
   rejectedRows: RejectedRow[]
 }
 
-const WHOLE_NUMBER = /^\d+$/
+const FOUR_DIGIT_YEAR = /^[12]\d{3}$/
 const SPOTIFY_TRACK_ID =
-  /^(?:https?:\/\/open\.spotify\.com\/(?:intl-[a-z-]+\/)?track\/|spotify:track:)([A-Za-z0-9]{22})(?:[/?#].*)?$/
+  /^(?:(?:https?:\/\/)?(?:www\.)?open\.spotify\.com\/(?:intl-[a-z-]+\/)?track\/|spotify:track:)([A-Za-z0-9]{22})(?:[/?#].*)?$/
 
 export function parseDeck(csv: string): ParsedDeck {
   const [header = '', ...rows] = csv.replace(/^﻿/, '').split(/\r?\n/)
@@ -33,7 +33,7 @@ export function parseDeck(csv: string): ParsedDeck {
     const reject = (reason: RejectionReason) => rejectedRows.push({ line: index + 2, row, reason })
     const spotifyId = fields.url?.match(SPOTIFY_TRACK_ID)?.[1]
     if (!spotifyId) reject('invalid-spotify-link')
-    else if (!WHOLE_NUMBER.test(fields.center ?? '')) reject('invalid-year')
+    else if (!FOUR_DIGIT_YEAR.test(fields.center ?? '')) reject('invalid-year')
     else if (songs.some((song) => song.spotifyId === spotifyId)) reject('duplicate-song')
     else songs.push({ spotifyId, title: fields.top ?? '', year: Number(fields.center), artist: fields.bottom ?? '' })
   })
