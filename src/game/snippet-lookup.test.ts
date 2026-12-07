@@ -89,14 +89,14 @@ describe('Snippet lookup', () => {
     expect(transport.requests.filter(isDeezer)).toEqual([])
   })
 
-  it('plays nothing when both providers only have covers, tributes and live versions', async () => {
+  it('treats a Song as Silent when both providers only have covers, tributes and live versions', async () => {
     const transport = new FakeTransport()
     transport.respond(itunesSearch('Garth Brooks Friends in Low Places'), itunesFriendsInLowPlaces)
     transport.respond(deezerSearch('Garth Brooks Friends in Low Places'), deezerFriendsInLowPlaces)
 
     const turn = await playOneTurn(deckOf('Friends in Low Places', 1990, 'Garth Brooks'), transport)
 
-    expect(turn).toEqual({ phase: 'idle' })
+    expect(turn).toEqual({ phase: 'exhausted' })
     expect(transport.requests).toContain(deezerSearch('Garth Brooks Friends in Low Places'))
   })
 

@@ -66,6 +66,7 @@ button:active {
 .home,
 .settings,
 .exhausted,
+.offline,
 .playing,
 .card {
   display: grid;
@@ -114,8 +115,19 @@ button:active {
   text-decoration: underline;
 }
 
-.settings h1 {
+.settings h1,
+.settings h2 {
   margin: 0;
+}
+
+.silent-songs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+  width: min(84vw, 340px);
+  color: #e0e0ee;
 }
 
 .notice {

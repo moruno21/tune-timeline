@@ -149,7 +149,7 @@ describe('Game', () => {
     })
   })
 
-  it('goes back to idle when the Snippet lookup fails', async () => {
+  it('shows the no-connection state when no provider can be reached', async () => {
     const clock = new FakeClock()
     const game = createGame({
       deckCsv: defaultDeckCsv,
@@ -163,7 +163,7 @@ describe('Game', () => {
     clock.advance(3000)
     await turnFinished
 
-    expect(game.turn).toEqual({ phase: 'idle' })
+    expect(game.turn).toEqual({ phase: 'offline' })
   })
 })
 

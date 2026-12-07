@@ -10,8 +10,11 @@ export type Turn =
   | { phase: 'playing'; snippetUrl: string; playback: Playback; take: number }
   | { phase: 'revealed'; card: Card }
   | { phase: 'exhausted' }
+  | { phase: 'offline' }
 
 export type Card = Pick<Song, 'artist' | 'year' | 'title'>
+
+type Upcoming = { kind: 'song'; song: Song; snippetUrl: string } | { kind: 'exhausted' }
 
 export type GameDependencies = {
   deckCsv: string
@@ -23,6 +26,7 @@ export type GameDependencies = {
 
 const COUNTDOWN_MILLISECONDS = 3000
 const DRAW_ORDER_KEY = 'temazo.drawOrder'
+const SILENT_SONGS_KEY = 'temazo.silentSongs'
 
 export function createGame(dependencies: GameDependencies): Game {
   return new Game(dependencies)
@@ -33,13 +37,22 @@ export class Game {
   private currentSong: Song | undefined
   private readonly deck: Song[]
   private readonly listeners = new Set<(turn: Turn) => void>()
+  private upcoming: Promise<Upcoming | undefined> | undefined
 
   constructor(private readonly dependencies: GameDependencies) {
     this.deck = parseDeck(dependencies.deckCsv)
+    this.prefetch()
   }
 
   get turn(): Turn {
     return this.currentTurn
+  }
+
+  get silentSongs(): Card[] {
+    return this.loadSilentIds().flatMap((spotifyId) => {
+      const song = this.deck.find((candidate) => candidate.spotifyId === spotifyId)
+      return song ? [{ artist: song.artist, year: song.year, title: song.title }] : []
+    })
   }
 
   subscribe(listener: (turn: Turn) => void): () => void {
@@ -50,18 +63,54 @@ export class Game {
 
   async nextSong(): Promise<void> {
     if (this.currentTurn.phase === 'countdown' || this.currentTurn.phase === 'exhausted') return
-    const song = this.drawSong()
-    if (!song) {
+    if (this.loadDrawOrder().length === 0) {
       this.update({ phase: 'exhausted' })
       return
     }
     this.update({ phase: 'countdown' })
-    this.currentSong = song
-    const [snippetUrl] = await Promise.all([
-      findSnippetUrl(song, this.dependencies.transport, this.dependencies.storage).catch(() => undefined),
-      this.dependencies.clock.wait(COUNTDOWN_MILLISECONDS),
-    ])
-    this.update(snippetUrl ? { phase: 'playing', snippetUrl, playback: 'running', take: 1 } : { phase: 'idle' })
+    const pendingUpcoming = this.upcoming ?? this.prefetch()
+    this.upcoming = undefined
+    const [upcoming] = await Promise.all([pendingUpcoming, this.dependencies.clock.wait(COUNTDOWN_MILLISECONDS)])
+    if (!upcoming) {
+      this.update({ phase: 'offline' })
+      return
+    }
+    if (upcoming.kind === 'exhausted') {
+      this.update({ phase: 'exhausted' })
+      return
+    }
+    this.saveDrawOrder(this.loadDrawOrder().filter((spotifyId) => spotifyId !== upcoming.song.spotifyId))
+    this.currentSong = upcoming.song
+    this.update({ phase: 'playing', snippetUrl: upcoming.snippetUrl, playback: 'running', take: 1 })
+  }
+
+  private prefetch(): Promise<Upcoming | undefined> {
+    const upcoming = this.resolveUpcoming().catch(() => undefined)
+    this.upcoming = upcoming
+    void upcoming.then((resolved) => {
+      if (!resolved && this.upcoming === upcoming) this.upcoming = undefined
+    })
+    return upcoming
+  }
+
+  private async resolveUpcoming(): Promise<Upcoming> {
+    for (;;) {
+      const song = this.peekSong()
+      if (!song) return { kind: 'exhausted' }
+      const snippetUrl = await findSnippetUrl(song, this.dependencies.transport, this.dependencies.storage)
+      if (snippetUrl) return { kind: 'song', song, snippetUrl }
+      this.markSilent(song)
+    }
+  }
+
+  private markSilent(song: Song): void {
+    const silentIds = this.loadSilentIds()
+    if (!silentIds.includes(song.spotifyId)) silentIds.push(song.spotifyId)
+    this.dependencies.storage.set(SILENT_SONGS_KEY, JSON.stringify(silentIds))
+  }
+
+  private loadSilentIds(): string[] {
+    return parseIds(this.dependencies.storage.get(SILENT_SONGS_KEY)) ?? []
   }
 
   pause(): void {
@@ -83,10 +132,12 @@ export class Game {
     if (this.currentTurn.phase !== 'playing' || !this.currentSong) return
     const { artist, year, title } = this.currentSong
     this.update({ phase: 'revealed', card: { artist, year, title } })
+    this.prefetch()
   }
 
   reshuffle(): void {
     this.saveDrawOrder(this.shuffledDeckIds())
+    this.prefetch()
     if (this.currentTurn.phase === 'exhausted') this.update({ phase: 'idle' })
   }
 
@@ -95,18 +146,22 @@ export class Game {
     this.update({ ...this.currentTurn, playback: 'ended' })
   }
 
-  private drawSong(): Song | undefined {
-    const [nextId, ...remainingIds] = this.loadDrawOrder()
-    if (nextId === undefined) return undefined
-    this.saveDrawOrder(remainingIds)
+  private peekSong(): Song | undefined {
+    const [nextId] = this.loadDrawOrder()
     return this.deck.find((song) => song.spotifyId === nextId)
   }
 
   private loadDrawOrder(): string[] {
-    const stored = this.dependencies.storage.get(DRAW_ORDER_KEY)
-    const storedIds = parseDrawOrder(stored)
-    if (!storedIds) return this.shuffledDeckIds()
-    return storedIds.filter((spotifyId) => this.deck.some((song) => song.spotifyId === spotifyId))
+    const storedIds = parseIds(this.dependencies.storage.get(DRAW_ORDER_KEY))
+    if (!storedIds) {
+      const shuffledIds = this.shuffledDeckIds()
+      this.saveDrawOrder(shuffledIds)
+      return shuffledIds
+    }
+    const silentIds = this.loadSilentIds()
+    return storedIds.filter(
+      (spotifyId) => !silentIds.includes(spotifyId) && this.deck.some((song) => song.spotifyId === spotifyId),
+    )
   }
 
   private saveDrawOrder(spotifyIds: string[]): void {
@@ -126,7 +181,7 @@ export class Game {
   }
 }
 
-function parseDrawOrder(stored: string | null): string[] | undefined {
+function parseIds(stored: string | null): string[] | undefined {
   if (stored === null) return undefined
   try {
     const parsed: unknown = JSON.parse(stored)
