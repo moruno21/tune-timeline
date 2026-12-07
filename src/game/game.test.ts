@@ -900,6 +900,15 @@ describe('Included Decks', () => {
     ])
   })
 
+  it('counts the Songs of each Deck, whether it is selected or not', () => {
+    const { game } = setupThreeDecks()
+
+    game.setDeckSelected('rock', false)
+    game.importDeck(IMPORTED_DECK_CD_CSV, 'cd.csv')
+
+    expect(game.decks.map(({ id }) => game.deckSongCount(id))).toEqual([2, 2, 1, 2])
+  })
+
   it('counts the Songs the selection allows, once each when two selected Decks share a Song', () => {
     const { game } = setupThreeDecks()
     const allDecks = game.allowedSongCount
