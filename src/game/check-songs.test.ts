@@ -75,7 +75,7 @@ describe('checkSongs', () => {
     expect(checks.map((check) => check.outcome.kind)).toEqual(['failed', 'matched'])
     expect(checks[0].outcome).toEqual({
       kind: 'failed',
-      reason: 'No provider could be reached for 0aaaaaaaaaaaaaaaaaaaaa',
+      reason: 'No provider could be reached for Eric Clapton - Layla',
     })
   })
 
