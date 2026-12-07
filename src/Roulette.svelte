@@ -6,7 +6,13 @@
   const RADIUS = 96
   const LABEL_RADIUS = 58
   const FULL_TURNS = 5
-  const SECTOR_COLOURS = ['#ff3b5c', '#2d9cff', '#ffe14d', '#2ecc71', '#c04bff']
+  const SECTOR_COLOURS = [
+    'var(--sector-red)',
+    'var(--sector-blue)',
+    'var(--sector-yellow)',
+    'var(--sector-green)',
+    'var(--sector-purple)',
+  ]
 
   const sectorAngle = $derived(360 / categories.length)
   const landingIndex = $derived(Math.max(0, categories.findIndex((candidate) => candidate.id === category.id)))
@@ -31,21 +37,26 @@
   }
 </script>
 
-<div class="roulette" role="img" aria-label="Ruleta">
-  <svg viewBox="-100 -112 200 212">
+<div class="roulette">
+  <svg viewBox="-104 -116 208 220" role="img" aria-label="Ruleta">
+    <circle class="rim" r="102" />
     <g class="wheel" style:--landing-rotation="{landingRotation}deg">
       {#each categories as sector, index (sector.id)}
-        <path d={sectorPath(index)} fill={SECTOR_COLOURS[index % SECTOR_COLOURS.length]} />
+        <path class="sector" d={sectorPath(index)} style:fill={SECTOR_COLOURS[index % SECTOR_COLOURS.length]} />
         <text transform={labelTransform(index)}>{sector.label}</text>
       {/each}
-      <circle r="10" />
     </g>
-    <path class="pointer" d="M -9 -112 L 9 -112 L 0 -92 Z" />
+    <circle class="hub" r="14" />
+    <path class="pointer" d="M -11 -116 L 11 -116 L 0 -90 Z" />
   </svg>
+  <p class="landed" aria-live="polite">{category.label}</p>
 </div>
 
 <style>
   .roulette {
+    display: grid;
+    gap: 20px;
+    justify-items: center;
     width: min(84vw, 340px);
   }
 
@@ -58,31 +69,49 @@
   .wheel {
     transform-origin: 0 0;
     transform: rotate(var(--landing-rotation));
-    animation: spin 3s cubic-bezier(0.12, 0.8, 0.2, 1) both;
+    animation: spin 2.4s cubic-bezier(0.12, 0.8, 0.2, 1) both;
   }
 
-  path {
+  .rim {
+    fill: var(--ink);
+  }
+
+  .sector {
     stroke: var(--ink);
-    stroke-width: 2;
+    stroke-width: 2.5;
+    stroke-linejoin: round;
   }
 
   text {
     fill: var(--ink);
     font-family: var(--font-display);
-    font-size: 9px;
+    font-size: 10px;
     text-anchor: middle;
     dominant-baseline: central;
   }
 
-  circle {
+  .hub {
     fill: var(--ink);
     stroke: var(--surface);
-    stroke-width: 3;
+    stroke-width: 4;
   }
 
   .pointer {
     fill: var(--surface);
     stroke: var(--ink);
+    stroke-width: 3;
+    stroke-linejoin: round;
+  }
+
+  .landed {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: clamp(2.2rem, 11vw, 3rem);
+    line-height: 1.05;
+    text-align: center;
+    color: var(--text);
+    text-shadow: 0 4px 0 rgb(18 8 46 / 0.35);
+    animation: land 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) 2.4s both;
   }
 
   @keyframes spin {
@@ -94,9 +123,42 @@
     }
   }
 
+  @keyframes land {
+    from {
+      opacity: 0;
+      transform: scale(0.6);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+
+  @keyframes settle {
+    from {
+      transform: rotate(calc(var(--landing-rotation) - 20deg));
+    }
+    to {
+      transform: rotate(var(--landing-rotation));
+    }
+  }
+
+  @keyframes appear {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .wheel {
-      animation: none;
+      animation: settle 0.4s ease-out both;
+    }
+
+    .landed {
+      animation: appear 0.2s ease-out 0.4s both;
     }
   }
 </style>
