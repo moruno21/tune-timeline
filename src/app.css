@@ -158,6 +158,7 @@ button:active {
   color: #b8b8c8;
 }
 
+.difficulty,
 .rejected,
 .silent-songs {
   display: grid;
@@ -166,6 +167,7 @@ button:active {
   text-align: left;
 }
 
+.difficulty h2,
 .rejected h2,
 .silent-songs h2 {
   margin: 0;
@@ -195,4 +197,28 @@ button:active {
   color: #b8b8c8;
   font-size: 0.85rem;
   overflow-wrap: anywhere;
+}
+
+.difficulty .options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.difficulty button {
+  cursor: pointer;
+  min-height: 48px;
+  padding: 12px;
+  border: 2px solid var(--neon-violet);
+  border-radius: 16px;
+  background: var(--surface);
+  color: #fff;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.difficulty button[aria-pressed='true'] {
+  border-color: var(--neon-pink);
+  background: var(--neon-pink);
+  box-shadow: 0 0 16px var(--neon-pink);
 }

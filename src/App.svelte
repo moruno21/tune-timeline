@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
   import { fetchTransport, localStorageStorage, mathRandom, realClock } from './browser-dependencies'
-  import { BEGINNERS_CATEGORIES } from './game/categories'
+  import { CATEGORIES_BY_DIFFICULTY, type Difficulty } from './game/categories'
   import defaultDeckCsv from './game/default-deck.csv?raw'
   import type { RejectionReason } from './game/deck'
   import { createGame, type Card, type Turn } from './game/game'
@@ -18,6 +18,11 @@
     'duplicate-song': 'Canción repetida',
   }
 
+  const DIFFICULTY_OPTIONS: { difficulty: Difficulty; label: string }[] = [
+    { difficulty: 'beginners', label: 'Principiantes' },
+    { difficulty: 'experts', label: 'Expertos' },
+  ]
+
   const game = createGame({
     deckCsv: defaultDeckCsv,
     transport: fetchTransport,
@@ -32,6 +37,7 @@
   let settingsNotice = $state<string | undefined>()
   let rejectedRows = $state(game.rejectedRows)
   let silentSongs = $state<Card[]>([])
+  let difficulty = $state<Difficulty>(game.difficulty)
   let startedTake: { snippetUrl: string; take: number } | undefined
 
   const unsubscribe = game.subscribe((next) => {
@@ -73,6 +79,11 @@
     settingsOpen = true
   }
 
+  function chooseDifficulty(chosen: Difficulty) {
+    game.setDifficulty(chosen)
+    difficulty = game.difficulty
+  }
+
   function reshuffleFromSettings() {
     game.reshuffle()
     settingsNotice = 'Mazo barajado'
@@ -111,6 +122,19 @@
   {#if turn.phase === 'idle' && settingsOpen}
     <section class="settings">
       <h1>Ajustes</h1>
+      <section class="difficulty">
+        <h2>Dificultad</h2>
+        <div class="options" role="group" aria-label="Dificultad">
+          {#each DIFFICULTY_OPTIONS as option (option.difficulty)}
+            <button
+              aria-pressed={difficulty === option.difficulty}
+              onclick={() => chooseDifficulty(option.difficulty)}
+            >
+              {option.label}
+            </button>
+          {/each}
+        </div>
+      </section>
       <div class="controls">
         <label class="file-button">
           Importar CSV
@@ -174,7 +198,7 @@
     </section>
   {:else if turn.phase === 'spinning'}
     <section class="spinning">
-      <Roulette categories={BEGINNERS_CATEGORIES} category={turn.category} />
+      <Roulette categories={CATEGORIES_BY_DIFFICULTY[difficulty]} category={turn.category} />
     </section>
   {:else if turn.phase === 'countdown'}
     <section class="countdown">

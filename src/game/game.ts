@@ -1,4 +1,4 @@
-import { BEGINNERS_CATEGORIES, type Category } from './categories'
+import { CATEGORIES_BY_DIFFICULTY, type Category, type Difficulty } from './categories'
 import { parseDeck, type ParsedDeck, type RejectedRow, type Song } from './deck'
 import type { Clock, HttpTransport, KeyValueStorage, RandomSource } from './dependencies'
 import { findSnippetUrl } from './snippets'
@@ -31,6 +31,7 @@ const COUNTDOWN_MILLISECONDS = 3000
 const DRAW_ORDER_KEY = 'temazo.drawOrder'
 const IMPORTED_DECK_KEY = 'temazo.importedDeck'
 const SILENT_SONGS_KEY = 'temazo.silentSongs'
+const DIFFICULTY_KEY = 'temazo.difficulty'
 
 export function createGame(dependencies: GameDependencies): Game {
   return new Game(dependencies)
@@ -55,6 +56,15 @@ export class Game {
 
   get turn(): Turn {
     return this.currentTurn
+  }
+
+  get difficulty(): Difficulty {
+    const stored = this.dependencies.storage.get(DIFFICULTY_KEY)
+    return stored === 'experts' ? 'experts' : 'beginners'
+  }
+
+  setDifficulty(difficulty: Difficulty): void {
+    this.dependencies.storage.set(DIFFICULTY_KEY, difficulty)
   }
 
   get silentSongs(): Card[] {
@@ -98,7 +108,8 @@ export class Game {
   }
 
   private pickCategory(): Category {
-    return BEGINNERS_CATEGORIES[Math.floor(this.dependencies.random() * BEGINNERS_CATEGORIES.length)]
+    const categories = CATEGORIES_BY_DIFFICULTY[this.difficulty]
+    return categories[Math.floor(this.dependencies.random() * categories.length)]
   }
 
   private prefetch(): Promise<Upcoming | undefined> {
