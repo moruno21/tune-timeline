@@ -8,10 +8,11 @@ Requires Node 24 (see `.node-version`).
 
 ```sh
 npm install
-npm run dev     # http://localhost:5173/tune-timeline/
-npm test        # Game tests (Vitest)
-npm run check   # Type checking (svelte-check)
-npm run build   # Production build in dist/
+npm run dev         # http://localhost:5173/tune-timeline/
+npm test            # Game tests (Vitest)
+npm run typecheck   # Type checking (svelte-check)
+npm run check       # typecheck + tests + build, as CI runs it
+npm run build       # Production build in dist/
 ```
 
 ## Testing on a phone over the LAN
@@ -23,6 +24,8 @@ npm run build   # Production build in dist/
 If the phone cannot reach it, check that the computer's firewall allows incoming connections to Node on port 5173.
 
 ## Deployment
+
+Every pull request to `main` runs `.github/workflows/ci.yml` (typecheck, tests and build), and changes reach `main` only through a pull request with a green CI.
 
 Every push to `main` runs `.github/workflows/deploy.yml`, which type-checks, tests, builds and publishes `dist/` to GitHub Pages. The app is served at `https://moruno21.github.io/tune-timeline/`; the Vite `base` in `vite.config.ts` must match the repository name.
 
