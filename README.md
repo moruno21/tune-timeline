@@ -1,3 +1,29 @@
-# Tune Timeline
+# Temazo
 
-A single-page web app for a music timeline party game: listen to a song, guess when it was released, and place it in the right spot on your timeline.
+A private, Hitster-style music guessing party game: the app plays a short Snippet of a Song without revealing it, players guess, then the phone reveals the Song as a Card. See `GLOSSARY.md` for the domain language and `docs/adr/` for decisions.
+
+## Development
+
+Requires Node 24 (see `.node-version`).
+
+```sh
+npm install
+npm run dev     # http://localhost:5173/tune-timeline/
+npm test        # Game tests (Vitest)
+npm run check   # Type checking (svelte-check)
+npm run build   # Production build in dist/
+```
+
+## Testing on a phone over the LAN
+
+1. Connect the phone and the computer to the same Wi-Fi network.
+2. Run `npm run dev -- --host`. Vite prints a `Network:` URL such as `http://192.168.1.20:5173/tune-timeline/`.
+3. Open that URL on the phone (Safari on iPhone, Chrome on Android).
+
+If the phone cannot reach it, check that the computer's firewall allows incoming connections to Node on port 5173.
+
+## Deployment
+
+Every push to `main` runs `.github/workflows/deploy.yml`, which type-checks, tests, builds and publishes `dist/` to GitHub Pages. The app is served at `https://moruno21.github.io/tune-timeline/`; the Vite `base` in `vite.config.ts` must match the repository name.
+
+One-time setup: in the repository settings, under **Pages**, set **Source** to **GitHub Actions**.
