@@ -33,6 +33,9 @@ main {
   font-size: 2rem;
 }
 
+.home,
+.settings,
+.exhausted,
 .playing,
 .card {
   display: grid;
@@ -73,4 +76,22 @@ main {
 .card .year {
   font-size: 4rem;
   font-weight: 800;
+}
+
+.link {
+  border: none;
+  background: none;
+  color: #b8b8c8;
+  font-size: 1.1rem;
+  text-decoration: underline;
+}
+
+.settings h1 {
+  margin: 0;
+}
+
+.notice {
+  margin: 0;
+  text-align: center;
+  color: #b8b8c8;
 }
