@@ -30,3 +30,7 @@ Default vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-
 ### Domain docs
 
 Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
+### Ticket graph orchestration
+
+`/implement-graph #<spec>` implements a spec's sub-issues as a task graph: one background agent per unblocked `ready-for-agent` ticket, each in its own worktree and merging its own PR, while `ready-for-human` tickets are handed to the user. See `.claude/skills/implement-graph/SKILL.md`.
