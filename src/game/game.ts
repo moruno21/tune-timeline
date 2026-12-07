@@ -61,7 +61,7 @@ export class Game {
     this.update({ phase: 'countdown' })
     this.currentSong = song
     const [snippetUrl] = await Promise.all([
-      findSnippetUrl(song, this.dependencies.transport).catch(() => undefined),
+      findSnippetUrl(song, this.dependencies.transport, this.dependencies.storage).catch(() => undefined),
       this.dependencies.clock.wait(COUNTDOWN_MILLISECONDS),
     ])
     this.update(snippetUrl ? { phase: 'playing', snippetUrl, playback: 'running', take: 1 } : { phase: 'idle' })

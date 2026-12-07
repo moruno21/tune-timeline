@@ -184,9 +184,16 @@ function smallDeckTransport() {
       entity: 'song',
       limit: '10',
     })
-    transport.respond(`https://itunes.apple.com/search?${query}`, {
-      results: [{ previewUrl: `https://snippets.example/${letter}.m4a` }],
-    })
+    const track = {
+      trackId: letter.charCodeAt(0),
+      artistName: `Artist ${letter}`,
+      trackName: `Song ${letter}`,
+      collectionName: `Album ${letter}`,
+      releaseDate: '1990-01-01T12:00:00Z',
+      previewUrl: `https://snippets.example/${letter}.m4a`,
+    }
+    transport.respond(`https://itunes.apple.com/search?${query}`, { results: [track] })
+    transport.respond(`https://itunes.apple.com/lookup?id=${track.trackId}&country=ES`, { results: [track] })
   }
   return transport
 }

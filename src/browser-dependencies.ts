@@ -6,6 +6,32 @@ export const fetchTransport: HttpTransport = {
     if (!response.ok) throw new Error(`HTTP ${response.status} for ${url}`)
     return response.json()
   },
+  getJsonp,
+}
+
+const JSONP_TIMEOUT_MILLISECONDS = 10000
+let jsonpCallbackCount = 0
+
+function getJsonp(url: string): Promise<unknown> {
+  const callbackName = `temazoJsonp${++jsonpCallbackCount}`
+  const callbacks = window as unknown as Record<string, ((body: unknown) => void) | undefined>
+  const script = document.createElement('script')
+  return new Promise<unknown>((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error(`JSONP timeout for ${url}`)), JSONP_TIMEOUT_MILLISECONDS)
+    callbacks[callbackName] = (body) => {
+      clearTimeout(timeout)
+      resolve(body)
+    }
+    script.onerror = () => {
+      clearTimeout(timeout)
+      reject(new Error(`JSONP failed for ${url}`))
+    }
+    script.src = `${url}${url.includes('?') ? '&' : '?'}callback=${callbackName}`
+    document.head.append(script)
+  }).finally(() => {
+    delete callbacks[callbackName]
+    script.remove()
+  })
 }
 
 export const localStorageStorage: KeyValueStorage = {
