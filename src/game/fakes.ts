@@ -1,3 +1,4 @@
+import type { IncludedDeck } from './deck'
 import type { Clock, HttpTransport, KeyValueStorage, RandomSource } from './dependencies'
 
 export class FakeTransport implements HttpTransport {
@@ -82,3 +83,5 @@ export class FakeClock implements Clock {
     }
   }
 }
+
+export const singleIncludedDeck = (csv: string): IncludedDeck[] => [{ id: 'deck', name: 'Mazo', csv }]

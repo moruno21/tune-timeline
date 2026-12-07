@@ -15,13 +15,17 @@ npm run check       # typecheck + tests + build, as CI runs it
 npm run build       # Production build in dist/
 ```
 
+## Included Decks
+
+The Included Decks live in `src/game/decks/`, one CSV per Deck in the print format `type,url,top,center,bottom` (`top` title, `center` year, `bottom` artist, `url` an optional Spotify track link). `src/game/included-decks.ts` names each Deck by its file; a Deck appears in settings once its CSV exists. `src/game/included-decks.test.ts` checks in CI that every Included Deck parses with no rejected rows and has years between 1950 and the current year.
+
 ## Checking a Deck's Snippets
 
 `check-songs` runs the app's own Deck parsing and Snippet lookup (iTunes, then Deezer) against the real providers and prints, for each Song, the recording it matched or `none`:
 
 ```sh
-npm run check-songs                       # the Default Deck (src/game/default-deck.csv)
-npm run check-songs -- path/to/deck.csv   # any CSV in the same format
+npm run check-songs -- src/game/decks/rock.csv   # an Included Deck
+npm run check-songs -- path/to/deck.csv          # any CSV in the same format
 ```
 
 ```text
@@ -50,4 +54,4 @@ One-time setup: in the repository settings, under **Pages**, set **Source** to *
 
 ## Installing and offline use
 
-The app is an installable PWA: `public/manifest.webmanifest` and the icons in `public/icons/` let players add it to the home screen. The production build emits `sw.js` (see `src/pwa/`), which precaches the app shell and the Default Deck so the installed app opens without network; Snippet lookups always go to the network. A build that changes any precached file gets a new cache version, so a deploy is picked up the next time the app opens online. Files added to `public/` must be listed in the `serviceWorker` plugin options in `vite.config.ts` to be available offline. The service worker only runs in production builds (`npm run build && npm run preview`).
+The app is an installable PWA: `public/manifest.webmanifest` and the icons in `public/icons/` let players add it to the home screen. The production build emits `sw.js` (see `src/pwa/`), which precaches the app shell and the Included Decks (bundled into the app's JavaScript) so the installed app opens without network; Snippet lookups always go to the network. A build that changes any precached file gets a new cache version, so a deploy is picked up the next time the app opens online. Files added to `public/` must be listed in the `serviceWorker` plugin options in `vite.config.ts` to be available offline. The service worker only runs in production builds (`npm run build && npm run preview`).

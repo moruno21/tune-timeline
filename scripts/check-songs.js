@@ -5,9 +5,11 @@ import { runnerImport } from 'vite'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const [csvArgument] = process.argv.slice(2)
-const csvPath = csvArgument
-  ? resolve(process.env.INIT_CWD ?? process.cwd(), csvArgument)
-  : resolve(root, 'src/game/default-deck.csv')
+if (!csvArgument) {
+  console.error('Usage: npm run check-songs -- <deck.csv>, for example src/game/decks/rock.csv')
+  process.exit(1)
+}
+const csvPath = resolve(process.env.INIT_CWD ?? process.cwd(), csvArgument)
 
 const inlineConfig = { root, configFile: false, logLevel: 'silent' }
 const { module: checkSongsModule } = await runnerImport('/src/game/check-songs.ts', inlineConfig)

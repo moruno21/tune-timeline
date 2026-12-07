@@ -2,9 +2,9 @@
   import { onDestroy } from 'svelte'
   import { fetchTransport, localStorageStorage, mathRandom, realClock } from './browser-dependencies'
   import { CATEGORIES_BY_DIFFICULTY, type Difficulty } from './game/categories'
-  import defaultDeckCsv from './game/default-deck.csv?raw'
   import type { RejectionReason } from './game/deck'
   import { createGame, type Card, type Turn } from './game/game'
+  import { INCLUDED_DECKS } from './game/included-decks'
   import Equalizer from './Equalizer.svelte'
   import { hideSongFromSystem } from './no-spoilers'
   import Roulette from './Roulette.svelte'
@@ -24,7 +24,7 @@
   ]
 
   const game = createGame({
-    deckCsv: defaultDeckCsv,
+    includedDecks: INCLUDED_DECKS,
     transport: fetchTransport,
     storage: localStorageStorage,
     random: mathRandom,
@@ -38,6 +38,8 @@
   let rejectedRows = $state(game.rejectedRows)
   let silentSongs = $state<Card[]>([])
   let difficulty = $state<Difficulty>(game.difficulty)
+  let decks = $state(game.decks)
+  let allowedSongCount = $state(game.allowedSongCount)
   let startedTake: { snippetUrl: string; take: number } | undefined
 
   const unsubscribe = game.subscribe((next) => {
@@ -84,6 +86,16 @@
     difficulty = game.difficulty
   }
 
+  function refreshDecks() {
+    decks = game.decks
+    allowedSongCount = game.allowedSongCount
+  }
+
+  function toggleDeck(deckId: string, selected: boolean) {
+    game.setDeckSelected(deckId, selected)
+    refreshDecks()
+  }
+
   function reshuffleFromSettings() {
     game.reshuffle()
     settingsNotice = 'Mazo barajado'
@@ -103,13 +115,15 @@
     input.value = ''
     rejectedRows = game.rejectedRows
     silentSongs = game.silentSongs
+    refreshDecks()
   }
 
-  function useDefaultDeckFromSettings() {
-    game.useDefaultDeck()
+  function useIncludedDecksFromSettings() {
+    game.useIncludedDecks()
     rejectedRows = game.rejectedRows
     silentSongs = game.silentSongs
-    settingsNotice = 'Mazo por defecto restaurado'
+    refreshDecks()
+    settingsNotice = 'Mazos incluidos restaurados'
   }
 
   function startTurn() {
@@ -135,12 +149,30 @@
           {/each}
         </div>
       </section>
+      <section class="decks">
+        <h2>Mazos</h2>
+        <ul>
+          {#each decks as deck (deck.id)}
+            <li>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={deck.selected}
+                  onchange={(event) => toggleDeck(deck.id, event.currentTarget.checked)}
+                />
+                {deck.name}
+              </label>
+            </li>
+          {/each}
+        </ul>
+        <p class="notice">{allowedSongCount === 1 ? '1 canción' : `${allowedSongCount} canciones`}</p>
+      </section>
       <div class="controls">
         <label class="file-button">
           Importar CSV
           <input type="file" accept=".csv,text/csv" onchange={importDeckFromFile} />
         </label>
-        <button onclick={useDefaultDeckFromSettings}>Volver al mazo por defecto</button>
+        <button onclick={useIncludedDecksFromSettings}>Volver a los mazos incluidos</button>
         <button onclick={reshuffleFromSettings}>Barajar de nuevo</button>
         {#if settingsNotice}
           <p class="notice">{settingsNotice}</p>
@@ -179,7 +211,10 @@
     </section>
   {:else if turn.phase === 'idle'}
     <section class="home">
-      <button class="next" onclick={startTurn}>Siguiente canción</button>
+      <button class="next" onclick={startTurn} disabled={allowedSongCount === 0}>Siguiente canción</button>
+      {#if allowedSongCount === 0}
+        <p class="notice">Elige al menos un mazo en Ajustes</p>
+      {/if}
       <button class="link" onclick={openSettings}>Ajustes</button>
     </section>
   {:else if turn.phase === 'exhausted'}

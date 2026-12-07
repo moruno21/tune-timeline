@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FakeClock, FakeTransport, InMemoryStorage, fixedRandom } from './fakes'
+import { FakeClock, FakeTransport, InMemoryStorage, fixedRandom, singleIncludedDeck } from './fakes'
 import { createGame, type Game, type Turn } from './game'
 
 const DECK_CSV = `type,url,top,center,bottom
@@ -37,7 +37,7 @@ function respondSilent(transport: FakeTransport, letter: string) {
 
 function setup(transport: FakeTransport, storage = new InMemoryStorage()) {
   const clock = new FakeClock()
-  const game = createGame({ deckCsv: DECK_CSV, transport, storage, random: fixedRandom(0), clock })
+  const game = createGame({ includedDecks: singleIncludedDeck(DECK_CSV), transport, storage, random: fixedRandom(0), clock })
   const turns: Turn[] = []
   game.subscribe((turn) => turns.push(turn))
   return { game, clock, storage, turns }

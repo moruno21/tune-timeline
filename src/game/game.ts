@@ -1,5 +1,5 @@
 import { CATEGORIES_BY_DIFFICULTY, type Category, type Difficulty } from './categories'
-import { parseDeck, type ParsedDeck, type RejectedRow, type Song } from './deck'
+import { parseDeck, type IncludedDeck, type ParsedDeck, type RejectedRow, type Song } from './deck'
 import type { Clock, HttpTransport, KeyValueStorage, RandomSource } from './dependencies'
 import { findSnippetUrl } from './snippets'
 
@@ -16,10 +16,12 @@ export type Turn =
 
 export type Card = Pick<Song, 'artist' | 'year' | 'title'>
 
+export type DeckChoice = { id: string; name: string; selected: boolean }
+
 type Upcoming = { kind: 'song'; song: Song; snippetUrl: string } | { kind: 'exhausted' }
 
 export type GameDependencies = {
-  deckCsv: string
+  includedDecks: IncludedDeck[]
   transport: HttpTransport
   storage: KeyValueStorage
   random: RandomSource
@@ -33,6 +35,7 @@ const IMPORTED_DECK_KEY = 'temazo.importedDeck'
 const SILENT_SONGS_KEY = 'temazo.silentSongIds'
 const LEGACY_SPOTIFY_ID_KEYS = ['temazo.drawOrder', 'temazo.silentSongs']
 const DIFFICULTY_KEY = 'temazo.difficulty'
+const DESELECTED_DECKS_KEY = 'temazo.deselectedDeckIds'
 
 export function createGame(dependencies: GameDependencies): Game {
   return new Game(dependencies)
@@ -41,19 +44,37 @@ export function createGame(dependencies: GameDependencies): Game {
 export class Game {
   private currentTurn: Turn = { phase: 'idle' }
   private currentSong: Song | undefined
-  private deck: Song[] = []
-  private deckRejectedRows: RejectedRow[] = []
+  private readonly includedDecks: { id: string; name: string; songs: Song[] }[]
+  private importedDeck: ParsedDeck | undefined
   private readonly listeners = new Set<(turn: Turn) => void>()
   private upcoming: Promise<Upcoming | undefined> | undefined
 
   constructor(private readonly dependencies: GameDependencies) {
     for (const legacyKey of LEGACY_SPOTIFY_ID_KEYS) dependencies.storage.remove(legacyKey)
-    this.useDeck(parseDeck(dependencies.storage.get(IMPORTED_DECK_KEY) ?? dependencies.deckCsv))
+    this.includedDecks = dependencies.includedDecks.map(({ id, name, csv }) => ({ id, name, songs: parseDeck(csv).songs }))
+    const importedCsv = dependencies.storage.get(IMPORTED_DECK_KEY)
+    this.importedDeck = importedCsv === null ? undefined : parseDeck(importedCsv)
     this.prefetch()
   }
 
   get rejectedRows(): RejectedRow[] {
-    return this.deckRejectedRows
+    return this.importedDeck?.rejectedRows ?? []
+  }
+
+  get decks(): DeckChoice[] {
+    const deselectedIds = this.loadDeselectedDeckIds()
+    return this.includedDecks.map(({ id, name }) => ({ id, name, selected: !deselectedIds.includes(id) }))
+  }
+
+  setDeckSelected(deckId: string, selected: boolean): void {
+    const deselectedIds = this.loadDeselectedDeckIds().filter((id) => id !== deckId)
+    if (!selected) deselectedIds.push(deckId)
+    this.dependencies.storage.set(DESELECTED_DECKS_KEY, JSON.stringify(deselectedIds))
+    this.prefetch()
+  }
+
+  get allowedSongCount(): number {
+    return this.pool().length
   }
 
   get turn(): Turn {
@@ -70,8 +91,9 @@ export class Game {
   }
 
   get silentSongs(): Card[] {
+    const songsById = songsByIdOf(this.availableSongs())
     return this.loadSilentIds().flatMap((songId) => {
-      const song = this.deck.find((candidate) => candidate.id === songId)
+      const song = songsById.get(songId)
       return song ? [{ artist: song.artist, year: song.year, title: song.title }] : []
     })
   }
@@ -85,7 +107,8 @@ export class Game {
   async nextSong(): Promise<void> {
     const { phase } = this.currentTurn
     if (phase === 'spinning' || phase === 'countdown' || phase === 'exhausted') return
-    if (this.loadDrawOrder().length === 0) {
+    if (this.allowedSongCount === 0) return
+    if (this.playableIds().length === 0) {
       this.update({ phase: 'exhausted' })
       return
     }
@@ -104,7 +127,7 @@ export class Game {
       this.update({ phase: 'exhausted' })
       return
     }
-    this.saveDrawOrder(this.loadDrawOrder().filter((songId) => songId !== upcoming.song.id))
+    this.markDrawn(upcoming.song.id)
     this.currentSong = upcoming.song
     this.update({ phase: 'playing', category, snippetUrl: upcoming.snippetUrl, playback: 'running', take: 1 })
   }
@@ -166,7 +189,8 @@ export class Game {
   }
 
   reshuffle(): void {
-    this.saveDrawOrder(this.shuffledDeckIds())
+    const poolIds = this.poolIds()
+    this.saveDrawOrder({ deck: poolIds, remaining: this.shuffled(poolIds) })
     this.prefetch()
     if (this.currentTurn.phase === 'exhausted') this.update({ phase: 'idle' })
   }
@@ -175,14 +199,14 @@ export class Game {
     const parsedDeck = parseDeck(deckCsv)
     if (parsedDeck.songs.length === 0) return false
     this.dependencies.storage.set(IMPORTED_DECK_KEY, deckCsv)
-    this.useDeck(parsedDeck)
+    this.importedDeck = parsedDeck
     this.reshuffle()
     return true
   }
 
-  useDefaultDeck(): void {
+  useIncludedDecks(): void {
     this.dependencies.storage.remove(IMPORTED_DECK_KEY)
-    this.useDeck(parseDeck(this.dependencies.deckCsv))
+    this.importedDeck = undefined
     this.reshuffle()
   }
 
@@ -191,45 +215,65 @@ export class Game {
     this.update({ ...this.currentTurn, playback: 'ended' })
   }
 
-  private useDeck({ songs, rejectedRows }: ParsedDeck): void {
-    this.deck = songs
-    this.deckRejectedRows = rejectedRows
+  private availableSongs(): Song[] {
+    return this.importedDeck?.songs ?? uniqueSongs(this.includedDecks.flatMap(({ songs }) => songs))
+  }
+
+  private pool(): Song[] {
+    if (this.importedDeck) return this.importedDeck.songs
+    const deselectedIds = this.loadDeselectedDeckIds()
+    return uniqueSongs(this.includedDecks.filter(({ id }) => !deselectedIds.includes(id)).flatMap(({ songs }) => songs))
+  }
+
+  private poolIds(): string[] {
+    return this.pool().map((song) => song.id)
+  }
+
+  private loadDeselectedDeckIds(): string[] {
+    return parseIds(this.dependencies.storage.get(DESELECTED_DECKS_KEY)) ?? []
   }
 
   private peekSong(): Song | undefined {
-    const [nextId] = this.loadDrawOrder()
-    return this.deck.find((song) => song.id === nextId)
+    const [nextId] = this.playableIds()
+    return nextId === undefined ? undefined : songsByIdOf(this.pool()).get(nextId)
   }
 
-  private loadDrawOrder(): string[] {
+  private playableIds(): string[] {
+    const poolIds = new Set(this.poolIds())
+    const silentIds = new Set(this.loadSilentIds())
+    return this.loadDrawOrder().remaining.filter((songId) => poolIds.has(songId) && !silentIds.has(songId))
+  }
+
+  private markDrawn(songId: string): void {
+    const { deck, remaining } = this.loadDrawOrder()
+    this.saveDrawOrder({ deck, remaining: remaining.filter((remainingId) => remainingId !== songId) })
+  }
+
+  private loadDrawOrder(): StoredDrawOrder {
+    const poolIds = this.poolIds()
     const stored = parseDrawOrder(this.dependencies.storage.get(DRAW_ORDER_KEY))
     if (!stored) {
-      const shuffledIds = this.shuffledDeckIds()
-      this.saveDrawOrder(shuffledIds)
-      return shuffledIds
+      const fresh = { deck: poolIds, remaining: this.shuffled(poolIds) }
+      this.saveDrawOrder(fresh)
+      return fresh
     }
-    const deckIds = this.deckIds()
-    const remaining = stored.remaining.filter((songId) => deckIds.includes(songId))
-    const shuffledDeckIds = stored.deck
-    const newIds = deckIds.filter((songId) => !shuffledDeckIds.includes(songId))
+    const knownIds = new Set(stored.deck)
+    const newIds = poolIds.filter((songId) => !knownIds.has(songId))
+    if (newIds.length === 0) return stored
+    const remaining = [...stored.remaining]
     for (const newId of newIds)
       remaining.splice(Math.floor(this.dependencies.random() * (remaining.length + 1)), 0, newId)
-    if (newIds.length > 0) this.saveDrawOrder(remaining)
-    const silentIds = this.loadSilentIds()
-    return remaining.filter((songId) => !silentIds.includes(songId))
+    const updated = { deck: [...stored.deck, ...newIds], remaining }
+    this.saveDrawOrder(updated)
+    return updated
   }
 
-  private saveDrawOrder(remaining: string[]): void {
-    const drawOrder: StoredDrawOrder = { deck: this.deckIds(), remaining }
+  private saveDrawOrder(drawOrder: StoredDrawOrder): void {
     this.dependencies.storage.set(DRAW_ORDER_KEY, JSON.stringify(drawOrder))
   }
 
-  private deckIds(): string[] {
-    return this.deck.map((song) => song.id)
-  }
-
-  private shuffledDeckIds(): string[] {
-    const pool = this.deckIds()
+  private shuffled(songIds: string[]): string[] {
+    const pool = [...songIds]
     const shuffled: string[] = []
     while (pool.length > 0) shuffled.push(...pool.splice(Math.floor(this.dependencies.random() * pool.length), 1))
     return shuffled
@@ -242,6 +286,16 @@ export class Game {
 }
 
 type StoredDrawOrder = { deck: string[]; remaining: string[] }
+
+function uniqueSongs(songs: Song[]): Song[] {
+  return [...songsByIdOf(songs).values()]
+}
+
+function songsByIdOf(songs: Song[]): Map<string, Song> {
+  const songsById = new Map<string, Song>()
+  for (const song of songs) if (!songsById.has(song.id)) songsById.set(song.id, song)
+  return songsById
+}
 
 function parseDrawOrder(stored: string | null): StoredDrawOrder | undefined {
   if (stored === null) return undefined

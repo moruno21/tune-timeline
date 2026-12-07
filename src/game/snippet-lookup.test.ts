@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FakeClock, FakeTransport, InMemoryStorage, fixedRandom } from './fakes'
+import { FakeClock, FakeTransport, InMemoryStorage, fixedRandom, singleIncludedDeck } from './fakes'
 import itunesBohemianRhapsody from './fixtures/itunes-search-queen-bohemian-rhapsody.json'
 import itunesBohemianRhapsodyLookup from './fixtures/itunes-lookup-queen-bohemian-rhapsody.json'
 import deezerSoberTrack from './fixtures/deezer-track-tool-sober.json'
@@ -31,7 +31,7 @@ const deckOf = (title: string, year: number, artist: string, spotifyId = '4u7Ene
 
 async function playOneTurn(deckCsv: string, transport: FakeTransport, storage = new InMemoryStorage()) {
   const clock = new FakeClock()
-  const game = createGame({ deckCsv, transport, storage, random: fixedRandom(0), clock })
+  const game = createGame({ includedDecks: singleIncludedDeck(deckCsv), transport, storage, random: fixedRandom(0), clock })
   game.reshuffle()
   const turnStarted = game.nextSong()
   await clock.run(6000)
@@ -106,7 +106,7 @@ describe('Snippet lookup', () => {
     transport.respond('https://itunes.apple.com/lookup?id=6781027645&country=ES', itunesBohemianRhapsodyLookup)
     const clock = new FakeClock()
     const game = createGame({
-      deckCsv: deckOf('Bohemian Rhapsody', 1975, 'Queen'),
+      includedDecks: singleIncludedDeck(deckOf('Bohemian Rhapsody', 1975, 'Queen')),
       transport,
       storage: new InMemoryStorage(),
       random: fixedRandom(0),

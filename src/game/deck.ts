@@ -72,3 +72,9 @@ function splitFields(line: string): string[] {
   fields.push(field)
   return fields
 }
+
+export type IncludedDeck = {
+  id: string
+  name: string
+  csv: string
+}
