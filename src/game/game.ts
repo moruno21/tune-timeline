@@ -130,6 +130,10 @@ export class Game {
   async nextSong(): Promise<void> {
     const { phase } = this.currentTurn
     if (phase === 'spinning' || phase === 'countdown' || phase === 'exhausted') return
+    await this.startTurn()
+  }
+
+  private async startTurn(): Promise<void> {
     if (this.allowedSongCount === 0) return
     if (this.playableIds().length === 0) {
       this.update({ phase: 'exhausted' })
@@ -211,11 +215,11 @@ export class Game {
     this.prefetch()
   }
 
-  reshuffle(): void {
+  async reshuffle(): Promise<void> {
     const poolIds = this.poolIds()
     this.saveDrawOrder({ deck: poolIds, remaining: this.shuffled(poolIds) })
     this.prefetch()
-    if (this.currentTurn.phase === 'exhausted') this.update({ phase: 'idle' })
+    if (this.currentTurn.phase === 'exhausted') await this.startTurn()
   }
 
   importDeck(deckCsv: string, fileName: string): boolean {

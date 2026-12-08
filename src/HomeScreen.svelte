@@ -67,7 +67,7 @@
     {#if allowedSongCount === 0}
       <p class="notice">No hay canciones en juego. Cambia la partida para elegir mazos y décadas.</p>
     {/if}
-    <button class="button primary start" onclick={onstart} disabled={allowedSongCount === 0}>Siguiente canción</button>
+    <button class="button primary start" onclick={onstart} disabled={allowedSongCount === 0}>Empezar partida</button>
   </div>
 </section>
 
