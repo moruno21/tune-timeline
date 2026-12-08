@@ -2,7 +2,11 @@
   import type { Square } from './board/board'
   import BoardScreen from './BoardScreen.svelte'
 
-  let { squares, onunmark }: { squares: Square[]; onunmark: (index: number) => void } = $props()
+  let {
+    squares,
+    bingoLines,
+    onunmark,
+  }: { squares: Square[]; bingoLines: number[][]; onunmark: (index: number) => void } = $props()
 
   let dialog: HTMLDialogElement
 </script>
@@ -10,7 +14,7 @@
 <button class="link open-board" onclick={() => dialog.showModal()}>Mi cartón</button>
 
 <dialog bind:this={dialog} class="sheet" aria-label="Mi cartón">
-  <BoardScreen {squares} ontoggle={onunmark} onclose={() => dialog.close()} />
+  <BoardScreen {squares} {bingoLines} ontoggle={onunmark} onclose={() => dialog.close()} />
 </dialog>
 
 <style>

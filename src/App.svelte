@@ -165,7 +165,7 @@
   {#if turn.phase !== 'idle'}
     <LeaveGame confirm={turn.phase !== 'exhausted' && turn.phase !== 'offline'} onleave={() => game.leave()} />
     {#if boardSquares.length > 0}
-      <BoardSheet squares={boardSquares} onunmark={(index) => board.unmark(index)} />
+      <BoardSheet squares={boardSquares} {bingoLines} onunmark={(index) => board.unmark(index)} />
     {/if}
   {/if}
   <audio bind:this={audio} preload="auto" onended={() => game.snippetEnded()}></audio>
