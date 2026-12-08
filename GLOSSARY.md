@@ -85,11 +85,11 @@ A player's bingo grid on their own phone: 5×5 squares painted with the Category
 _Avoid_: Card, scorecard, tablero
 
 **Guess**:
-What a player writes on their own phone for the Turn's Category before the Reveal; once handed in it cannot be changed, and the other players judge it aloud against the Card, accepting or rejecting it.
+What a player writes on their own phone for the Turn's Category before the Reveal; once handed in it cannot be changed, and after the Reveal the other players judge it aloud against the Card.
 _Avoid_: Answer, response, respuesta
 
 **Mark**:
-A crossed square on a Board, earned by one accepted Guess and remembering it; it can be removed again, losing its Guess.
+A crossed square on a Board, in the colour of a Turn's Category, remembering that Turn's Guess. A player places it after the Reveal when the table accepted their handed-in Guess, and placing it is how they claim that acceptance; it can be placed until the next Reveal, and only the latest Turn's Mark can be undone.
 _Avoid_: Cross, tick, point
 
 **Bingo**:
