@@ -1174,6 +1174,100 @@ describe('Leaving a Game', () => {
     expect(game.turn).toEqual({ phase: 'idle' })
   })
 
+  it('goes back home while the Roulette spins and never moves on with the cancelled Turn', async () => {
+    const { game, clock } = setup()
+    const turns: Turn[] = []
+    game.subscribe((turn) => turns.push(turn))
+    const cancelledTurn = game.nextSong()
+    await settle()
+
+    game.leave()
+    await clock.run(6000)
+    await cancelledTurn
+
+    expect(turns.map((turn) => turn.phase)).toEqual(['idle', 'spinning', 'idle'])
+  })
+
+  it('goes back home during the countdown and never plays the cancelled Turn\'s Snippet', async () => {
+    const { game, clock } = setup()
+    const turns: Turn[] = []
+    game.subscribe((turn) => turns.push(turn))
+    const cancelledTurn = game.nextSong()
+    await settle()
+    clock.advance(3000)
+    await settle()
+
+    game.leave()
+    await clock.run(6000)
+    await cancelledTurn
+
+    expect(turns.map((turn) => turn.phase)).toEqual(['idle', 'spinning', 'countdown', 'idle'])
+  })
+
+  it('never shows the no-connection screen for a Turn cancelled during the countdown', async () => {
+    const clock = new FakeClock()
+    const game = createGame({
+      includedDecks: singleIncludedDeck(QUEEN_DECK_CSV),
+      transport: new FakeTransport(),
+      storage: new InMemoryStorage(),
+      random: fixedRandom(0),
+      clock,
+    })
+    const cancelledTurn = game.nextSong()
+    await settle()
+    clock.advance(3000)
+    await settle()
+
+    game.leave()
+    await clock.run(6000)
+    await cancelledTurn
+
+    expect(game.turn).toEqual({ phase: 'idle' })
+  })
+
+  it.each([
+    ['the Roulette spins', 0],
+    ['the countdown runs', 3000],
+  ])('starts a clean Turn in a new Game right after leaving while %s', async (_, elapsedBeforeLeaving) => {
+    const { game, clock } = setup()
+    game.nextSong()
+    await settle()
+    clock.advance(elapsedBeforeLeaving)
+    await settle()
+    game.leave()
+    const turns: Turn[] = []
+    game.subscribe((turn) => turns.push(turn))
+
+    const newTurn = game.nextSong()
+    await clock.run(6000)
+    await newTurn
+
+    expect(turns).toEqual([
+      { phase: 'idle' },
+      { phase: 'spinning', category: BEFORE_2000 },
+      { phase: 'countdown', category: BEFORE_2000 },
+      { phase: 'playing', category: BEFORE_2000, snippetUrl: BOHEMIAN_RHAPSODY_SNIPPET, playback: 'running', take: 1 },
+    ])
+  })
+
+  it.each([
+    ['the Roulette spins', 0],
+    ['the countdown runs', 3000],
+  ])('draws the Song of a Turn cancelled while %s later', async (_, elapsedBeforeLeaving) => {
+    const { game, clock } = setupSmallDeck()
+    const cancelledTurn = game.nextSong()
+    await settle()
+    clock.advance(elapsedBeforeLeaving)
+    await settle()
+    game.leave()
+    await clock.run(6000)
+    await cancelledTurn
+
+    const titles = await drawUntilExhausted(game, clock)
+
+    expect([...titles].sort()).toEqual(SMALL_DECK_TITLES)
+  })
+
   it('draws a Song again later when its Card was not revealed before leaving', async () => {
     const { game, clock } = setupSmallDeck()
     await startPlaying(game, clock)

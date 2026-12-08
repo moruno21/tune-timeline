@@ -54,6 +54,7 @@ export class Game {
   private importedDeck: (PlayableDeck & Pick<ParsedDeck, 'rejectedRows'>) | undefined
   private readonly listeners = new Set<(turn: Turn) => void>()
   private upcoming: Promise<Upcoming | undefined> | undefined
+  private turnsStarted = 0
 
   constructor(private readonly dependencies: GameDependencies) {
     for (const legacyKey of LEGACY_SPOTIFY_ID_KEYS) dependencies.storage.remove(legacyKey)
@@ -139,13 +140,16 @@ export class Game {
       this.update({ phase: 'exhausted' })
       return
     }
+    const turnNumber = ++this.turnsStarted
     const category = this.pickCategory()
     this.update({ phase: 'spinning', category })
     const pendingUpcoming = this.upcoming ?? this.prefetch()
     this.upcoming = undefined
     await this.dependencies.clock.wait(SPIN_MILLISECONDS)
+    if (turnNumber !== this.turnsStarted) return
     this.update({ phase: 'countdown', category })
     const [upcoming] = await Promise.all([pendingUpcoming, this.dependencies.clock.wait(COUNTDOWN_MILLISECONDS)])
+    if (turnNumber !== this.turnsStarted) return
     if (!upcoming) {
       this.update({ phase: 'offline' })
       return
@@ -216,8 +220,8 @@ export class Game {
   }
 
   leave(): void {
-    const { phase } = this.currentTurn
-    if (phase === 'idle' || phase === 'spinning' || phase === 'countdown') return
+    if (this.currentTurn.phase === 'idle') return
+    this.turnsStarted++
     this.update({ phase: 'idle' })
   }
 
