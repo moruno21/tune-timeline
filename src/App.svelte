@@ -69,6 +69,7 @@
   let guest = $state<LinkedGuest>()
   let linkedPlayers = $state<LinkedPlayer[]>([])
   let stopFollowingPlayers: (() => void) | undefined
+  let stopWatchingEnd: (() => void) | undefined
   const sharedJoinCode = takeJoinCodeFromUrl()
   let joinOpen = $state(sharedJoinCode !== undefined)
   let startedTake: { snippetUrl: string; take: number } | undefined
@@ -95,6 +96,7 @@
   )
   onDestroy(onNewBingo(board, () => bingoCelebrations++))
   onDestroy(() => stopFollowingPlayers?.())
+  onDestroy(() => stopWatchingEnd?.())
 
   function takeJoinCodeFromUrl(): string | undefined {
     const joinCode = joinCodeFromUrl(location.href)
@@ -114,7 +116,7 @@
     hostingFailed = false
     unlockAudio()
     try {
-      const linkedHost = await hostIfLinked({ game, connect: connectLinkedGameStore, random: mathRandom })
+      const linkedHost = await hostIfLinked({ game, connect: connectLinkedGameStore, random: mathRandom, now: Date.now })
       if (linkedHost === undefined) {
         void game.nextSong()
         return
@@ -136,6 +138,7 @@
 
   function leaveGame() {
     game.leave()
+    void host?.leave()
     host = undefined
     followPlayers(undefined)
   }
@@ -144,9 +147,17 @@
     guest = joined
     joinOpen = false
     followPlayers(joined)
+    stopWatchingEnd = joined.onEnded(returnGuestHome)
   }
 
   function leaveAsGuest() {
+    void guest?.leave()
+    returnGuestHome()
+  }
+
+  function returnGuestHome() {
+    stopWatchingEnd?.()
+    stopWatchingEnd = undefined
     guest = undefined
     followPlayers(undefined)
   }
