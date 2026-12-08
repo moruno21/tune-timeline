@@ -88,7 +88,9 @@ export class LinkedHost extends LinkedPlayerSession {
       const serialized = JSON.stringify(stored)
       if (serialized === mirrored) return
       mirrored = serialized
-      void this.store.write(turnPath(this.joinCode), stored)
+      this.store.write(turnPath(this.joinCode), stored).catch(() => {
+        if (mirrored === serialized) mirrored = undefined
+      })
     })
   }
 }
