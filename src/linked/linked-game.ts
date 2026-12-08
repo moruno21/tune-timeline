@@ -20,11 +20,13 @@ export type JoinResult =
   | { outcome: 'unknown-join-code' }
   | { outcome: 'needs-board' }
 
-export type RejoinedLinkedGame = { role: 'host'; session: LinkedHost } | { role: 'guest'; session: LinkedGuest }
+export type RejoinedLinkedGame =
+  | { role: 'host'; session: LinkedHost; started: boolean }
+  | { role: 'guest'; session: LinkedGuest }
 
 type StoredPlayer = { name?: unknown; bingoCalledAt?: unknown }
 
-type StoredGame = { hostUid: string; players?: Record<string, StoredPlayer> }
+type StoredGame = { hostUid: string; turn?: unknown; players?: Record<string, StoredPlayer> }
 
 export async function hostLinkedGame({ store, random }: HostDependencies): Promise<LinkedHost> {
   for (;;) {
@@ -67,7 +69,9 @@ export async function rejoinLinkedGame({
   const game = await store.read(gamePath(joinCode))
   if (!isStoredGame(game)) return undefined
   if (role === 'host')
-    return game.hostUid === store.uid ? { role, session: new LinkedHost(store, joinCode) } : undefined
+    return game.hostUid === store.uid
+      ? { role, session: new LinkedHost(store, joinCode), started: game.turn !== undefined }
+      : undefined
   return game.players?.[store.uid] !== undefined ? { role, session: new LinkedGuest(store, joinCode) } : undefined
 }
 

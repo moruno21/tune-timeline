@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createBoard } from '../board/board'
-import { InMemoryStorage, fixedRandom } from '../game/fakes'
+import { FakeClock, FakeTransport, InMemoryStorage, fixedRandom, singleIncludedDeck } from '../game/fakes'
+import { createGame } from '../game/game'
 import { InMemoryLinkedGameDatabase } from './in-memory-linked-game-store'
 import { hostLinkedGame, joinLinkedGame, type JoinResult, type LinkedGuest, type LinkedPlayer } from './linked-game'
 import { forgetLinkedSession, rememberLinkedSession, resumeLinkedGame } from './linked-resume'
@@ -47,8 +48,24 @@ describe('Resuming a Linked Game after a reload', () => {
 
     const resumed = await resumeLinkedGame({ storage: hostStorage, connect: () => database.connect('host-uid') })
 
-    expect(resumed?.role).toBe('host')
+    expect(resumed).toMatchObject({ role: 'host', started: false })
     expect(resumed?.session.joinCode).toBe(host.joinCode)
+  })
+
+  it('tells a resumed Host its Linked Game had already started', async () => {
+    const { database, host, hostStorage } = await table()
+    const game = createGame({
+      includedDecks: singleIncludedDeck(''),
+      transport: new FakeTransport(),
+      storage: new InMemoryStorage(),
+      random: fixedRandom(0),
+      clock: new FakeClock(),
+    })
+    host.mirror(game)
+
+    const resumed = await resumeLinkedGame({ storage: hostStorage, connect: () => database.connect('host-uid') })
+
+    expect(resumed).toMatchObject({ role: 'host', started: true })
   })
 
   it('never connects when the phone remembers no Linked Game', async () => {

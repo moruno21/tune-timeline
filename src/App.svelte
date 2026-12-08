@@ -108,7 +108,8 @@
 
   void resumeLinkedGame({ storage: localStorageStorage, connect: connectLinkedGameStore })
     .then((resumed) => {
-      if (resumed?.role === 'host') hostedLinkedGame(resumed.session)
+      if (host !== undefined || guest !== undefined) return
+      if (resumed?.role === 'host') hostedLinkedGame(resumed.session, resumed.started)
       if (resumed?.role === 'guest') joinedAsGuest(resumed.session)
     })
     .catch(() => {})
@@ -156,9 +157,9 @@
     }
   }
 
-  function hostedLinkedGame(linkedHost: LinkedHost) {
+  function hostedLinkedGame(linkedHost: LinkedHost, started = false) {
     host = linkedHost
-    hostStarted = false
+    hostStarted = started
     rememberLinkedSession(localStorageStorage, linkedHost)
     followPlayers(linkedHost)
   }
@@ -309,6 +310,13 @@
   {:else if host !== undefined && !hostStarted}
     <button class="link leave-guest" onclick={leaveGame}>← Salir</button>
     <HostLobby {host} players={linkedPlayers} onstart={startHostedGame} />
+  {:else if host !== undefined && turn.phase === 'idle'}
+    <button class="link leave-guest" onclick={leaveGame}>← Salir</button>
+    <section class="guest">
+      <p class="pill">Partida {host.joinCode}</p>
+      <p class="status">Partida recuperada</p>
+      <button class="button primary" onclick={startHostedGame}>Siguiente canción</button>
+    </section>
   {:else if turn.phase === 'idle' && settingsOpen}
     <SettingsScreen {game} onclose={closeSettings} />
   {:else if turn.phase === 'idle' && boardOpen}
