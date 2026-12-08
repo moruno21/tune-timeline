@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createBoard, type Board, type TurnMarking } from '../board/board'
 import { categoryColour, type CategoryColour } from '../game/categories'
 import { FakeClock, FakeTransport, InMemoryStorage, fixedRandom, singleIncludedDeck } from '../game/fakes'
+import itunesLayla from '../game/fixtures/itunes-search-eric-clapton-layla.json'
 import itunesBohemianRhapsody from '../game/fixtures/itunes-search-queen-bohemian-rhapsody.json'
 import { createGame } from '../game/game'
 import { InMemoryLinkedGameDatabase } from './in-memory-linked-game-store'
@@ -10,8 +11,11 @@ import { hostLinkedGame, joinLinkedGame, type LinkedGuest, type PlayerGuess } fr
 const BOHEMIAN_RHAPSODY_SEARCH =
   'https://itunes.apple.com/search?term=Queen+Bohemian+Rhapsody&country=ES&entity=song&limit=10'
 
+const LAYLA_SEARCH = 'https://itunes.apple.com/search?term=Eric+Clapton+Layla&country=ES&entity=song&limit=10'
+
 const QUEEN_DECK_CSV = `type,url,top,center,bottom
-song,https://open.spotify.com/track/4u7EnebtmKWzUH433cf5Qv,Bohemian Rhapsody,1975,Queen`
+song,https://open.spotify.com/track/4u7EnebtmKWzUH433cf5Qv,Bohemian Rhapsody,1975,Queen
+song,https://open.spotify.com/track/0aaaaaaaaaaaaaaaaaaaaa,Layla,1970,Eric Clapton`
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 
@@ -28,6 +32,7 @@ async function linkedTable(guestNames: string[]) {
   const database = new InMemoryLinkedGameDatabase()
   const transport = new FakeTransport()
   transport.respond(BOHEMIAN_RHAPSODY_SEARCH, itunesBohemianRhapsody)
+  transport.respond(LAYLA_SEARCH, itunesLayla)
   const clock = new FakeClock()
   const game = createGame({
     includedDecks: singleIncludedDeck(QUEEN_DECK_CSV),
@@ -282,14 +287,72 @@ describe('Guest marking in a Linked Game', () => {
     expect(guests[0].board.squares.some((current) => current.marked)).toBe(false)
   })
 
-  it('closes the Guest Turn marking when the next Turn starts', async () => {
-    const { game, guests, playSnippet } = await linkedTable(['Bea'])
-    await playSnippet()
+})
+
+describe('Marking until the next Reveal in a Linked Game', () => {
+  async function nextTurnAfterGuessing(guestNames: string[], guess: string) {
+    const table = await linkedTable(guestNames)
+    await table.playSnippet()
+    table.guests[0].board.writeGuess(guess)
+    table.hostBoard.writeGuess(guess)
+    table.game.reveal()
+    table.hostBoard.openTurnMarking(table.turnColour())
+    const previousColour = table.turnColour()
+    await table.playSnippet()
+    table.hostBoard.startTurn()
+    return { ...table, previousColour }
+  }
+
+  it("lets a Guest mark the previous Turn's colour while the next Turn plays", async () => {
+    const { guests, previousColour } = await nextTurnAfterGuessing(['Bea'], 'Antes')
+    const [square] = squaresOf(guests[0].board, (colour) => colour === previousColour)
+
+    expect(guests[0].marking()?.fromPreviousTurn).toBe(true)
+    expect(guests[0].marking()?.mark(square)).toBe(true)
+    expect(guests[0].board.squares[square]).toEqual({ colour: previousColour, marked: true, guess: 'Antes' })
+  })
+
+  it("lets the Host mark the previous Turn's colour while the next Turn plays", async () => {
+    const { hostBoard, previousColour } = await nextTurnAfterGuessing(['Bea'], 'Antes')
+    const [square] = squaresOf(hostBoard, (colour) => colour === previousColour)
+
+    expect(hostBoard.turnMarking?.mark(square)).toBe(true)
+  })
+
+  it("keeps the next Turn's Guess and the previous Turn's pending Mark apart for a Guest", async () => {
+    const { guests, hostView, previousColour } = await nextTurnAfterGuessing(['Bea'], 'Antes')
+    const { board } = guests[0]
+
+    board.writeGuess('Después')
+    board.handInGuess()
+    guests[0].marking()?.mark(squaresOf(board, (colour) => colour === previousColour)[0])
+
+    expect(board.guess).toEqual({ status: 'handedIn', text: 'Después' })
+    expect(board.squares.filter((square) => square.marked)).toEqual([
+      { colour: previousColour, marked: true, guess: 'Antes' },
+    ])
+    expect(hostView()[1]).toEqual({ name: 'Bea', host: false, handedIn: true })
+  })
+
+  it('attributes no tick to the next Turn for a late Mark', async () => {
+    const { game, guests, hostView, previousColour } = await nextTurnAfterGuessing(['Bea', 'Carlos'], 'Antes')
+    expect(guests[0].marking()?.mark(squaresOf(guests[0].board, (colour) => colour === previousColour)[0])).toBe(true)
+
     game.reveal()
 
-    void game.nextSong()
-    await settle()
+    expect(hostView()[1]).toEqual({ name: 'Bea', host: false, handedIn: false })
+    expect(guests[1].view()[1]).toEqual({ name: 'Bea', host: false, handedIn: false })
+  })
 
-    expect(guests[0].marking()).toBeUndefined()
+  it("ends a Guest's previous Turn marking at the next Reveal", async () => {
+    const { game, guests, previousColour } = await nextTurnAfterGuessing(['Bea'], 'Antes')
+    const previous = guests[0].marking()
+    guests[0].board.writeGuess('Después')
+
+    game.reveal()
+
+    expect(previous?.mark(squaresOf(guests[0].board, (colour) => colour === previousColour)[0])).toBe(false)
+    expect(guests[0].marking()?.fromPreviousTurn).toBe(false)
+    expect(guests[0].marking()?.awaitingGuess).toBe('Después')
   })
 })

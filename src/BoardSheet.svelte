@@ -1,9 +1,10 @@
 <script lang="ts">
   import { flushSync } from 'svelte'
-  import type { Guess, Square } from './board/board'
+  import type { Square } from './board/board'
   import BoardScreen from './BoardScreen.svelte'
 
   type TurnMarkingView = {
+    awaitingGuess: boolean
     markedIndex: number | undefined
     hasFreeSquare: boolean
     onmark: (index: number) => void
@@ -14,13 +15,11 @@
     squares,
     bingoLines,
     celebrations,
-    guess,
     turnMarking,
   }: {
     squares: Square[]
     bingoLines: number[][]
     celebrations: number
-    guess: Guess
     turnMarking?: TurnMarkingView
   } = $props()
 
@@ -30,7 +29,7 @@
 
   const marking = $derived(markingRequested ? turnMarking : undefined)
   const notice = $derived(
-    marking !== undefined && guess.status === 'handedIn' && marking.markedIndex === undefined && !marking.hasFreeSquare
+    marking !== undefined && marking.awaitingGuess && marking.markedIndex === undefined && !marking.hasFreeSquare
       ? 'No te quedan casillas de este color'
       : undefined,
   )

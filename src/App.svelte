@@ -2,7 +2,7 @@
   import { onDestroy } from 'svelte'
   import { onNewBingo } from './board/bingo-celebration'
   import BingoAnnouncement from './BingoAnnouncement.svelte'
-  import { createBoard, type Guess, type Square, type TurnMarking } from './board/board'
+  import { createBoard, type Guess, type Square } from './board/board'
   import BoardScreen from './BoardScreen.svelte'
   import BoardSheet from './BoardSheet.svelte'
   import {
@@ -12,7 +12,7 @@
     mathRandom,
     realClock,
   } from './browser-dependencies'
-  import { CATEGORIES_BY_DIFFICULTY, categoryColour, type Difficulty } from './game/categories'
+  import { CATEGORIES_BY_DIFFICULTY, categoryColour, type CategoryColour, type Difficulty } from './game/categories'
   import { createGame, type Turn } from './game/game'
   import { INCLUDED_DECKS } from './game/included-decks'
   import Equalizer from './Equalizer.svelte'
@@ -86,8 +86,16 @@
   const sharedJoinCode = takeJoinCodeFromUrl()
   let joinOpen = $state(sharedJoinCode !== undefined)
   let startedTake: { snippetUrl: string; take: number } | undefined
-  let turnMarking: TurnMarking | undefined
-  let turnMarkingView = $state<{ markedIndex: number | undefined; hasFreeSquare: boolean } | undefined>()
+  let turnMarkingView = $state<
+    | {
+        colour: CategoryColour
+        fromPreviousTurn: boolean
+        awaitingGuess: boolean
+        markedIndex: number | undefined
+        hasFreeSquare: boolean
+      }
+    | undefined
+  >()
   let boardSheet = $state<ReturnType<typeof BoardSheet>>()
 
   const unsubscribe = game.subscribe((next) => {
@@ -183,6 +191,7 @@
   }
 
   function leaveGame() {
+    board.turnMarking?.close()
     game.leave()
     stopMirroring?.()
     stopMirroring = undefined
@@ -219,7 +228,6 @@
   function followTurn(session: LinkedGuest | undefined) {
     stopFollowingTurn?.()
     linkedTurn = { phase: 'waiting' }
-    turnMarking = undefined
     readTurnMarking()
     if (session === undefined) {
       stopFollowingTurn = undefined
@@ -227,30 +235,30 @@
     }
     const stops = [
       session.subscribeTurn((current) => (linkedTurn = current)),
-      session.followTurnMarking(board, (marking) => {
-        turnMarking = marking
-        readTurnMarking()
-      }),
+      session.followTurnMarking(board, readTurnMarking),
     ]
     stopFollowingTurn = () => stops.forEach((stop) => stop())
   }
 
   function syncTurnMarking(next: Turn) {
     if (guest !== undefined) return
-    if (next.phase === 'revealed') {
-      if (turnMarking === undefined && board.exists) turnMarking = board.openTurnMarking(categoryColour(next.category.id))
-    } else {
-      turnMarking?.close()
-      turnMarking = undefined
-    }
+    if (next.phase === 'revealed' && board.exists) board.openTurnMarking(categoryColour(next.category.id))
+    if (next.phase === 'spinning' || next.phase === 'countdown' || next.phase === 'playing') board.startTurn()
     readTurnMarking()
   }
 
   function readTurnMarking() {
+    const marking = board.turnMarking
     turnMarkingView =
-      turnMarking === undefined
+      marking === undefined
         ? undefined
-        : { markedIndex: turnMarking.markedIndex, hasFreeSquare: turnMarking.hasFreeSquare }
+        : {
+            colour: marking.colour,
+            fromPreviousTurn: marking.fromPreviousTurn,
+            awaitingGuess: marking.awaitingGuess !== undefined,
+            markedIndex: marking.markedIndex,
+            hasFreeSquare: marking.hasFreeSquare,
+          }
   }
 
   function syncAudio(next: Turn) {
@@ -310,6 +318,16 @@
   }
 </script>
 
+{#snippet previousTurnMarking()}
+  {#if turnMarkingView?.fromPreviousTurn && turnMarkingView.awaitingGuess && turnMarkingView.hasFreeSquare}
+    <button
+      class="button primary mark-turn"
+      style:background="var(--sector-{turnMarkingView.colour})"
+      onclick={() => boardSheet?.openForTurn()}>Marcar el turno anterior</button
+    >
+  {/if}
+{/snippet}
+
 <main class:with-top-bar={hasTopBar}>
   {#if guest !== undefined}
     <section class="guest">
@@ -317,6 +335,7 @@
       {#if linkedTurn.phase === 'roulette'}
         <Roulette categories={CATEGORIES_BY_DIFFICULTY[linkedTurn.difficulty]} category={linkedTurn.category} />
         <GuessField {guess} locked={guessLocked} marked={markedThisTurn} {...guessActions} />
+        {@render previousTurnMarking()}
         <GuessList guesses={playerGuesses} revealed={false} />
       {:else if linkedTurn.phase === 'snippet'}
         <p class="pill category" style:background="var(--sector-{categoryColour(linkedTurn.category.id)})">
@@ -325,6 +344,7 @@
         <Equalizer active />
         <p class="status">Sonando en el móvil del anfitrión</p>
         <GuessField {guess} locked={guessLocked} marked={markedThisTurn} {...guessActions} />
+        {@render previousTurnMarking()}
         <GuessList guesses={playerGuesses} revealed={false} />
       {:else if linkedTurn.phase === 'reveal'}
         <p class="pill category" style:background="var(--sector-{categoryColour(linkedTurn.category.id)})">
@@ -408,6 +428,7 @@
       {#if host !== undefined}
         <GuessList guesses={playerGuesses} revealed={false} />
       {/if}
+      {@render previousTurnMarking()}
     </section>
   {:else if turn.phase === 'countdown'}
     <section class="countdown">
@@ -417,6 +438,7 @@
       {#if host !== undefined}
         <GuessList guesses={playerGuesses} revealed={false} />
       {/if}
+      {@render previousTurnMarking()}
     </section>
   {:else if turn.phase === 'playing'}
     <section class="playing">
@@ -436,6 +458,7 @@
       {#if host !== undefined}
         <GuessList guesses={playerGuesses} revealed={false} />
       {/if}
+      {@render previousTurnMarking()}
     </section>
   {:else}
     <section class="card">
@@ -480,11 +503,10 @@
             squares={boardSquares}
             {bingoLines}
             celebrations={bingoCelebrations}
-            {guess}
             turnMarking={turnMarkingView && {
               ...turnMarkingView,
-              onmark: (index) => turnMarking?.mark(index),
-              onundo: () => turnMarking?.undo(),
+              onmark: (index) => board.turnMarking?.mark(index),
+              onundo: () => board.turnMarking?.undo(),
             }}
           />
         {/if}
