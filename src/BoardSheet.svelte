@@ -2,7 +2,6 @@
   import { flushSync } from 'svelte'
   import type { Guess, Square } from './board/board'
   import BoardScreen from './BoardScreen.svelte'
-  import type { GuessActions } from './GuessField.svelte'
 
   type TurnMarkingView = {
     markedIndex: number | undefined
@@ -16,23 +15,15 @@
     bingoLines,
     celebrations,
     guess,
-    guessLocked,
-    guessActions,
     onunmark,
     turnMarking,
-    confirmStartNew,
-    onstartnew,
   }: {
     squares: Square[]
     bingoLines: number[][]
     celebrations: number
     guess: Guess
-    guessLocked: boolean
-    guessActions: GuessActions
     onunmark: (index: number) => void
     turnMarking?: TurnMarkingView
-    confirmStartNew: boolean
-    onstartnew: () => void
   } = $props()
 
   let dialog: HTMLDialogElement
@@ -75,13 +66,8 @@
       {squares}
       {bingoLines}
       {celebrations}
-      {guess}
-      {guessLocked}
-      {guessActions}
       {notice}
       ontoggle={toggle}
-      {confirmStartNew}
-      {onstartnew}
       onclose={() => dialog.close()}
     />
   {/if}

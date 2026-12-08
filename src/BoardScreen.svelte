@@ -1,33 +1,24 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import BingoCelebration from './BingoCelebration.svelte'
-  import type { Guess, Square } from './board/board'
-  import GuessField, { type GuessActions } from './GuessField.svelte'
+  import type { Square } from './board/board'
   import NewBoard from './NewBoard.svelte'
 
   let {
     squares,
     bingoLines,
     celebrations,
-    guess,
-    guessLocked = false,
-    guessActions,
     notice,
     ontoggle,
-    confirmStartNew,
-    onstartnew,
+    newBoard,
     onclose,
   }: {
     squares: Square[]
     bingoLines: number[][]
     celebrations: number
-    guess: Guess
-    guessLocked?: boolean
-    guessActions: GuessActions
     notice?: string
     ontoggle: (index: number) => void
-    confirmStartNew: boolean
-    onstartnew: () => void
+    newBoard?: { confirm: boolean; onstartnew: () => void }
     onclose: () => void
   } = $props()
 
@@ -93,9 +84,10 @@
       </div>
     </div>
   {/if}
-  <GuessField {guess} locked={guessLocked} {...guessActions} />
   <button class="button primary close" onclick={onclose}>Listo</button>
-  <NewBoard confirm={confirmStartNew} {onstartnew} />
+  {#if newBoard !== undefined}
+    <NewBoard {...newBoard} />
+  {/if}
 </section>
 
 <style>
