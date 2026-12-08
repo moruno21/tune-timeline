@@ -50,7 +50,7 @@ You implement GitHub issue #<n> of spec #<spec> in this repo, alone, end to end.
 1. Start from up-to-date main: `git fetch origin && git switch -c <type>/<n>-<slug> origin/main` (on a retry, check out the existing PR branch and merge origin/main into it instead). Use Node 24 (`fnm use`).
 2. Read the ticket and the spec: `gh issue view <n> --json title,body,comments` and `gh issue view <spec> --json body`. Read GLOSSARY.md and docs/adr/ for domain terms.
 3. Build it with the Skill tool `tdd`. Typecheck and run single test files often.
-4. Run `npm run check` until green. Review your diff with the Skill tool `code-review` and fix what it finds.
+4. Run `npm run check` until green. Review your diff with the Skill tool `code-review`, args `medium origin/main...HEAD`, wait for its result and fix what it finds. A result of `(none)` or an empty result means no findings. If the review says it could not report its findings, read them from its text. If it clearly reviewed something other than your branch, review `git diff origin/main...HEAD` yourself and say so in your final report.
 5. Commit, push, and open a PR with `gh pr create`, body ending with `Closes #<n>`. Follow AGENTS.md.
 6. `gh pr checks <pr> --watch`. If red, fix on the same branch and watch again.
 7. Before merging, if the branch is behind origin/main, merge origin/main, resolve conflicts, rerun `npm run check`, push and watch CI again.
