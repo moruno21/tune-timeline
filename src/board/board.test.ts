@@ -565,6 +565,154 @@ describe('Turn marking', () => {
   })
 })
 
+describe('Marking until the next Reveal', () => {
+  function startedBoard(storage = new InMemoryStorage()) {
+    const board = createBoard({ storage, random: seededRandom(1) })
+    board.startNew()
+    return board
+  }
+
+  function firstFree(board: Board, colour: CategoryColour) {
+    return board.squares.findIndex((square) => square.colour === colour && !square.marked)
+  }
+
+  it('lets a player mark the previous Turn once the next Turn has started', () => {
+    const board = startedBoard()
+    board.writeGuess('Queen')
+    board.openTurnMarking('pink')
+
+    board.startTurn()
+    const square = firstFree(board, 'pink')
+
+    expect(board.turnMarking?.mark(square)).toBe(true)
+    expect(board.squares[square]).toEqual({ colour: 'pink', marked: true, guess: 'Queen' })
+  })
+
+  it("opens a fresh Guess for the next Turn without losing the previous Turn's handed-in Guess", () => {
+    const board = startedBoard()
+    board.writeGuess('Queen')
+    board.openTurnMarking('pink')
+
+    board.startTurn()
+    board.writeGuess('ABBA')
+    expect(board.handInGuess()).toBe(true)
+
+    expect(board.writingGuessLocked).toBe(false)
+    expect(board.guess).toEqual<Guess>({ status: 'handedIn', text: 'ABBA' })
+    expect(board.turnMarking?.awaitingGuess).toBe('Queen')
+    const square = firstFree(board, 'pink')
+    board.turnMarking?.mark(square)
+    expect(board.squares[square].guess).toBe('Queen')
+    expect(board.guess).toEqual<Guess>({ status: 'handedIn', text: 'ABBA' })
+  })
+
+  it("offers the previous Turn's free squares while the next Turn's Guess is still a draft", () => {
+    const board = startedBoard()
+    board.writeGuess('Queen')
+    const marking = board.openTurnMarking('pink')
+
+    board.startTurn()
+
+    const pinkSquares = board.squares.flatMap((square, index) => (square.colour === 'pink' ? [index] : []))
+    expect(marking.markableIndices).toEqual(pinkSquares)
+  })
+
+  it("tells the previous Turn's marking apart from the current Turn's", () => {
+    const board = startedBoard()
+    board.writeGuess('Queen')
+    const marking = board.openTurnMarking('pink')
+    expect(marking.fromPreviousTurn).toBe(false)
+
+    board.startTurn()
+
+    expect(marking.fromPreviousTurn).toBe(true)
+    marking.mark(firstFree(board, 'pink'))
+    expect(board.turnMark).toBeUndefined()
+  })
+
+  it("ends the previous Turn's marking at the next Reveal", () => {
+    const board = startedBoard()
+    board.writeGuess('Queen')
+    const previous = board.openTurnMarking('pink')
+    board.startTurn()
+    board.writeGuess('ABBA')
+
+    const current = board.openTurnMarking('blue')
+
+    expect(previous.mark(firstFree(board, 'pink'))).toBe(false)
+    expect(board.turnMarking).toBe(current)
+    expect(current.awaitingGuess).toBe('ABBA')
+    expect(board.squares.some((square) => square.marked)).toBe(false)
+  })
+
+  it('keeps the same marking when the same Reveal is reported again', () => {
+    const board = startedBoard()
+    board.writeGuess('Queen')
+    const marking = board.openTurnMarking('pink')
+
+    expect(board.openTurnMarking('pink')).toBe(marking)
+    expect(marking.awaitingGuess).toBe('Queen')
+  })
+
+  it('keeps the pending Mark and the new draft across a reload during the next Turn', () => {
+    const storage = new InMemoryStorage()
+    const board = startedBoard(storage)
+    board.writeGuess('Queen')
+    board.openTurnMarking('pink')
+    board.startTurn()
+    board.writeGuess('AB')
+
+    const reopened = createBoard({ storage, random: seededRandom(2) })
+    const square = firstFree(reopened, 'pink')
+
+    expect(reopened.guess).toEqual<Guess>({ status: 'draft', text: 'AB' })
+    expect(reopened.writingGuessLocked).toBe(false)
+    expect(reopened.turnMarking?.fromPreviousTurn).toBe(true)
+    expect(reopened.turnMarking?.mark(square)).toBe(true)
+    expect(reopened.squares[square].guess).toBe('Queen')
+  })
+
+  it("keeps a Turn's marking and its Mark across a reload during the Reveal", () => {
+    const storage = new InMemoryStorage()
+    const board = startedBoard(storage)
+    board.writeGuess('Queen')
+    const square = firstFree(board, 'pink')
+    board.openTurnMarking('pink').mark(square)
+
+    const reopened = createBoard({ storage, random: seededRandom(2) })
+
+    expect(reopened.turnMark).toEqual({ index: square, guess: 'Queen' })
+    reopened.turnMarking?.undo()
+    expect(reopened.guess).toEqual<Guess>({ status: 'handedIn', text: 'Queen' })
+  })
+
+  it("lets the previous Turn's Mark be undone until the next Reveal", () => {
+    const board = startedBoard()
+    board.writeGuess('Queen')
+    const marking = board.openTurnMarking('pink')
+    const square = firstFree(board, 'pink')
+    marking.mark(square)
+
+    board.startTurn()
+    marking.undo()
+
+    expect(board.squares[square].marked).toBe(false)
+    expect(marking.awaitingGuess).toBe('Queen')
+    expect(board.guess).toEqual<Guess>({ status: 'draft', text: '' })
+  })
+
+  it('carries no marking into the next Turn when no Reveal happened', () => {
+    const board = startedBoard()
+    board.writeGuess('Queen')
+    board.handInGuess()
+
+    board.startTurn()
+
+    expect(board.turnMarking).toBeUndefined()
+    expect(board.guess).toEqual<Guess>({ status: 'handedIn', text: 'Queen' })
+  })
+})
+
 describe('Starting a new Board', () => {
   function startedBoard() {
     const board = createBoard({ storage: new InMemoryStorage(), random: seededRandom(1) })

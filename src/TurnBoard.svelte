@@ -1,26 +1,28 @@
 <script lang="ts" module>
   import type { BoardMarking } from './Board.svelte'
 
-  export type TurnBoardMarking = BoardMarking & { hasFreeSquare: boolean }
+  export type TurnBoardMarking = BoardMarking & {
+    hasFreeSquare: boolean
+    awaitingGuess: boolean
+    fromPreviousTurn: boolean
+  }
 </script>
 
 <script lang="ts">
   import { flushSync, untrack } from 'svelte'
   import BingoCelebration from './BingoCelebration.svelte'
   import Board from './Board.svelte'
-  import type { Guess, Square } from './board/board'
+  import type { Square } from './board/board'
 
   let {
     squares,
     bingoLines,
     celebrations,
-    guess,
     marking,
   }: {
     squares: Square[]
     bingoLines: number[][]
     celebrations: number
-    guess: Guess
     marking?: TurnBoardMarking
   } = $props()
 
@@ -31,8 +33,9 @@
 
   const notice = $derived.by(() => {
     if (marking === undefined || marking.markedIndex !== undefined) return undefined
-    if (guess.status !== 'handedIn') return 'No entregaste respuesta en este turno'
+    if (!marking.awaitingGuess) return 'No entregaste respuesta en este turno'
     if (!marking.hasFreeSquare) return 'No te quedan casillas de este color'
+    if (marking.fromPreviousTurn) return 'Aún puedes marcar el turno anterior'
     return undefined
   })
 

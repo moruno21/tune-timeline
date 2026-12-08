@@ -38,12 +38,14 @@ export class Board {
   private stored: StoredBoard | undefined
   private pendingGuess: Guess
   private openMarking: TurnMarking | undefined
+  private openMarkingState: TurnMarkingState | undefined
   private readonly listeners = new Set<(board: Board) => void>()
 
   constructor(private readonly dependencies: BoardDependencies) {
     const record = parseStoredRecord(dependencies.storage.get(BOARD_KEY))
     this.stored = record?.board
     this.pendingGuess = record?.guess ?? EMPTY_DRAFT
+    if (record?.marking !== undefined) this.openTurnMarkingWith(record.marking)
   }
 
   get exists(): boolean {
@@ -70,18 +72,28 @@ export class Board {
   }
 
   get guess(): Guess {
-    return this.pendingGuess
+    if (this.markingThisTurn === undefined) return this.pendingGuess
+    const text = this.markingThisTurn.awaitingGuess
+    return text === undefined ? EMPTY_DRAFT : { status: 'handedIn', text }
+  }
+
+  get turnMarking(): TurnMarking | undefined {
+    return this.openMarking
   }
 
   get turnMark(): { index: number; guess?: string } | undefined {
-    const index = this.openMarking?.markedIndex
+    const index = this.markingThisTurn?.markedIndex
     if (index === undefined) return undefined
     const guess = this.stored?.marks.get(index)
     return guess === undefined ? { index } : { index, guess }
   }
 
   get writingGuessLocked(): boolean {
-    return this.openMarking !== undefined
+    return this.markingThisTurn !== undefined
+  }
+
+  private get markingThisTurn(): TurnMarking | undefined {
+    return this.openMarking?.fromPreviousTurn === false ? this.openMarking : undefined
   }
 
   writeGuess(text: string): void {
@@ -105,6 +117,7 @@ export class Board {
   }
 
   startNew(): void {
+    this.openMarking?.close()
     this.stored = { colours: generateColours(this.dependencies.random), marks: new Map() }
     this.pendingGuess = EMPTY_DRAFT
     this.save()
@@ -117,37 +130,54 @@ export class Board {
   }
 
   openTurnMarking(colour: CategoryColour): TurnMarking {
+    if (this.markingThisTurn !== undefined) return this.markingThisTurn
     this.openMarking?.close()
     this.handInGuess()
-    const marking = new TurnMarking(this, colour, {
-      place: (index) => this.placeTurnMark(index),
-      takeBack: (index) => this.takeBackTurnMark(index),
-      close: () => this.closeTurnMarking(marking),
-    })
-    this.openMarking = marking
-    this.notify()
+    const awaitingGuess = this.pendingGuess.status === 'handedIn' ? this.pendingGuess.text : undefined
+    this.pendingGuess = EMPTY_DRAFT
+    const marking = this.openTurnMarkingWith({ colour, awaitingGuess, fromPreviousTurn: false })
+    this.save()
     return marking
   }
 
-  private placeTurnMark(index: number): boolean {
-    if (this.pendingGuess.status !== 'handedIn' || !this.placeMark(index, this.pendingGuess.text)) return false
-    this.pendingGuess = EMPTY_DRAFT
+  startTurn(): void {
+    if (this.markingThisTurn === undefined || this.openMarkingState === undefined) return
+    this.openMarkingState.fromPreviousTurn = true
+    this.save()
+  }
+
+  private openTurnMarkingWith(state: TurnMarkingState): TurnMarking {
+    const marking: TurnMarking = new TurnMarking(this, state, {
+      place: (index) => this.placeTurnMark(state, index),
+      takeBack: (index) => this.takeBackTurnMark(state, index),
+      close: () => this.closeTurnMarking(marking),
+    })
+    this.openMarking = marking
+    this.openMarkingState = state
+    return marking
+  }
+
+  private placeTurnMark(state: TurnMarkingState, index: number): boolean {
+    if (state.awaitingGuess === undefined || !this.placeMark(index, state.awaitingGuess)) return false
+    state.markedIndex = index
+    state.awaitingGuess = undefined
     this.save()
     return true
   }
 
-  private takeBackTurnMark(index: number): void {
+  private takeBackTurnMark(state: TurnMarkingState, index: number): void {
     const guess = this.stored?.marks.get(index)
-    if (guess === undefined || this.pendingGuess.status !== 'draft') return
+    if (guess === undefined) return
     this.stored?.marks.delete(index)
-    this.pendingGuess = { status: 'handedIn', text: guess }
+    state.markedIndex = undefined
+    state.awaitingGuess = guess
     this.save()
   }
 
   private closeTurnMarking(marking: TurnMarking): void {
     if (this.openMarking !== marking) return
     this.openMarking = undefined
-    if (this.pendingGuess.status === 'handedIn') this.pendingGuess = EMPTY_DRAFT
+    this.openMarkingState = undefined
     this.save()
   }
 
@@ -160,7 +190,7 @@ export class Board {
   private save(): void {
     if (this.stored !== undefined) {
       const marks = [...this.stored.marks].sort(([a], [b]) => a - b).map(([index, guess]) => ({ index, guess }))
-      const record = { colours: this.stored.colours, marks, guess: this.pendingGuess }
+      const record = { colours: this.stored.colours, marks, guess: this.pendingGuess, marking: this.openMarkingState }
       this.dependencies.storage.set(BOARD_KEY, JSON.stringify(record))
     }
     this.notify()
@@ -171,19 +201,38 @@ export class Board {
   }
 }
 
+type TurnMarkingState = {
+  colour: CategoryColour
+  awaitingGuess?: string
+  markedIndex?: number
+  fromPreviousTurn: boolean
+}
+
 export class TurnMarking {
-  private marked: number | undefined
   private closed = false
 
   constructor(
     private readonly board: Board,
-    readonly colour: CategoryColour,
+    private readonly state: TurnMarkingState,
     private readonly turn: { place: (index: number) => boolean; takeBack: (index: number) => void; close: () => void },
   ) {}
 
+  get colour(): CategoryColour {
+    return this.state.colour
+  }
+
+  get fromPreviousTurn(): boolean {
+    return this.state.fromPreviousTurn
+  }
+
+  get awaitingGuess(): string | undefined {
+    return this.closed ? undefined : this.state.awaitingGuess
+  }
+
   get markedIndex(): number | undefined {
-    if (this.marked === undefined || !this.board.squares[this.marked]?.marked) return undefined
-    return this.marked
+    const index = this.state.markedIndex
+    if (index === undefined || !this.board.squares[index]?.marked) return undefined
+    return index
   }
 
   get hasFreeSquare(): boolean {
@@ -191,7 +240,7 @@ export class TurnMarking {
   }
 
   get markableIndices(): number[] {
-    if (this.closed || this.markedIndex !== undefined || this.board.guess.status !== 'handedIn') return []
+    if (this.markedIndex !== undefined || this.awaitingGuess === undefined) return []
     return this.board.squares.flatMap((square, index) =>
       square.colour === this.colour && !square.marked ? [index] : [],
     )
@@ -201,16 +250,12 @@ export class TurnMarking {
     const square = this.board.squares[index]
     if (this.closed || this.markedIndex !== undefined) return false
     if (square === undefined || square.marked || square.colour !== this.colour) return false
-    this.marked = index
-    if (this.turn.place(index)) return true
-    this.marked = undefined
-    return false
+    return this.turn.place(index)
   }
 
   undo(): void {
     const index = this.markedIndex
     if (this.closed || index === undefined) return
-    this.marked = undefined
     this.turn.takeBack(index)
   }
 
@@ -255,7 +300,9 @@ function shuffled<T>(items: readonly T[], random: RandomSource): T[] {
   return result
 }
 
-function parseStoredRecord(stored: string | null): { board: StoredBoard; guess: Guess } | undefined {
+function parseStoredRecord(
+  stored: string | null,
+): { board: StoredBoard; guess: Guess; marking?: TurnMarkingState } | undefined {
   if (stored === null) return undefined
   try {
     const parsed: unknown = JSON.parse(stored)
@@ -265,7 +312,8 @@ function parseStoredRecord(stored: string | null): { board: StoredBoard; guess: 
     if (!colours.every((colour) => COLOURS.includes(colour))) return undefined
     const marks = 'marks' in parsed && Array.isArray(parsed.marks) ? parsed.marks.flatMap(parseStoredMark) : []
     const guess = 'guess' in parsed ? parseStoredGuess(parsed.guess) : EMPTY_DRAFT
-    return { board: { colours, marks: new Map(marks) }, guess }
+    const marking = 'marking' in parsed ? parseStoredMarking(parsed.marking) : undefined
+    return { board: { colours, marks: new Map(marks) }, guess, marking }
   } catch {
     return undefined
   }
@@ -285,6 +333,19 @@ function parseStoredGuess(stored: unknown): Guess {
   if (status === 'draft') return { status, text }
   if ((status === 'handedIn' || status === 'accepted') && text.trim() !== '') return { status: 'handedIn', text }
   return EMPTY_DRAFT
+}
+
+function parseStoredMarking(stored: unknown): TurnMarkingState | undefined {
+  if (typeof stored !== 'object' || stored === null || !('colour' in stored)) return undefined
+  const { colour } = stored
+  if (!COLOURS.includes(colour as CategoryColour)) return undefined
+  const state: TurnMarkingState = {
+    colour: colour as CategoryColour,
+    fromPreviousTurn: 'fromPreviousTurn' in stored && stored.fromPreviousTurn === true,
+  }
+  if ('awaitingGuess' in stored && typeof stored.awaitingGuess === 'string') state.awaitingGuess = stored.awaitingGuess
+  if ('markedIndex' in stored && isSquareIndex(stored.markedIndex)) state.markedIndex = stored.markedIndex
+  return state
 }
 
 function isSquareIndex(value: unknown): value is number {

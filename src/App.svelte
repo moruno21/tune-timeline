@@ -2,7 +2,7 @@
   import { onDestroy } from 'svelte'
   import { onNewBingo } from './board/bingo-celebration'
   import BingoAnnouncement from './BingoAnnouncement.svelte'
-  import { createBoard, type Guess, type Square, type TurnMarking } from './board/board'
+  import { createBoard, type Guess, type Square } from './board/board'
   import BoardScreen from './BoardScreen.svelte'
   import {
     connectLinkedGameStore,
@@ -86,7 +86,6 @@
   const sharedJoinCode = takeJoinCodeFromUrl()
   let joinOpen = $state(sharedJoinCode !== undefined)
   let startedTake: { snippetUrl: string; take: number } | undefined
-  let turnMarking: TurnMarking | undefined
   let turnMarkingView = $state<TurnBoardMarking | undefined>()
 
   const unsubscribe = game.subscribe((next) => {
@@ -182,6 +181,7 @@
   }
 
   function leaveGame() {
+    board.turnMarking?.close()
     game.leave()
     stopMirroring?.()
     stopMirroring = undefined
@@ -218,7 +218,6 @@
   function followTurn(session: LinkedGuest | undefined) {
     stopFollowingTurn?.()
     linkedTurn = { phase: 'waiting' }
-    turnMarking = undefined
     readTurnMarking()
     if (session === undefined) {
       stopFollowingTurn = undefined
@@ -226,35 +225,31 @@
     }
     const stops = [
       session.subscribeTurn((current) => (linkedTurn = current)),
-      session.followTurnMarking(board, (marking) => {
-        turnMarking = marking
-        readTurnMarking()
-      }),
+      session.followTurnMarking(board, readTurnMarking),
     ]
     stopFollowingTurn = () => stops.forEach((stop) => stop())
   }
 
   function syncTurnMarking(next: Turn) {
     if (guest !== undefined) return
-    if (next.phase === 'revealed') {
-      if (turnMarking === undefined && board.exists) turnMarking = board.openTurnMarking(categoryColour(next.category.id))
-    } else {
-      turnMarking?.close()
-      turnMarking = undefined
-    }
+    if (next.phase === 'revealed' && board.exists) board.openTurnMarking(categoryColour(next.category.id))
+    if (next.phase === 'spinning' || next.phase === 'countdown' || next.phase === 'playing') board.startTurn()
     readTurnMarking()
   }
 
   function readTurnMarking() {
+    const marking = board.turnMarking
     turnMarkingView =
-      turnMarking === undefined
+      marking === undefined || (marking.fromPreviousTurn && marking.markableIndices.length === 0)
         ? undefined
         : {
-            markable: turnMarking.markableIndices,
-            markedIndex: turnMarking.markedIndex,
-            hasFreeSquare: turnMarking.hasFreeSquare,
-            onmark: (index) => turnMarking?.mark(index),
-            onundo: () => turnMarking?.undo(),
+            fromPreviousTurn: marking.fromPreviousTurn,
+            awaitingGuess: marking.awaitingGuess !== undefined,
+            markable: marking.markableIndices,
+            markedIndex: marking.markedIndex,
+            hasFreeSquare: marking.hasFreeSquare,
+            onmark: (index) => board.turnMarking?.mark(index),
+            onundo: () => board.turnMarking?.undo(),
           }
   }
 
@@ -320,7 +315,6 @@
     squares={boardSquares}
     {bingoLines}
     celebrations={bingoCelebrations}
-    {guess}
     marking={turnMarkingView}
   />
 {/snippet}

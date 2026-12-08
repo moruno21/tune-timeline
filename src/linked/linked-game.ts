@@ -242,22 +242,14 @@ export class LinkedGuest extends LinkedPlayerSession {
   }
 
   followTurnMarking(board: Board, listener: (marking: TurnMarking | undefined) => void = () => {}): () => void {
-    let marking: TurnMarking | undefined
     const stopFollowing = this.subscribeTurn((turn) => {
-      if (turn.phase === 'reveal') {
-        if (marking !== undefined) return
-        marking = board.openTurnMarking(categoryColour(turn.category.id))
-        listener(marking)
-        return
-      }
-      if (marking === undefined) return
-      marking.close()
-      marking = undefined
-      listener(undefined)
+      if (turn.phase === 'reveal') board.openTurnMarking(categoryColour(turn.category.id))
+      else if (turn.phase !== 'waiting') board.startTurn()
+      listener(board.turnMarking)
     })
     return () => {
       stopFollowing()
-      marking?.close()
+      board.turnMarking?.close()
     }
   }
 }
