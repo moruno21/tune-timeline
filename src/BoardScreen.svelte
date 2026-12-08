@@ -33,6 +33,23 @@
 
   const celebrationsBeforeOpening = untrack(() => celebrations)
   const bingoSquares = $derived(new Set(bingoLines.flat()))
+
+  let inspectedIndex = $state<number | undefined>()
+  const inspected = $derived(inspectedIndex === undefined ? undefined : squares[inspectedIndex])
+
+  function tap(index: number) {
+    if (squares[index]?.marked) inspectedIndex = index === inspectedIndex ? undefined : index
+    else {
+      inspectedIndex = undefined
+      ontoggle(index)
+    }
+  }
+
+  function removeInspectedMark() {
+    if (inspectedIndex === undefined) return
+    ontoggle(inspectedIndex)
+    inspectedIndex = undefined
+  }
 </script>
 
 {#key celebrations}
@@ -53,14 +70,29 @@
           class="square"
           class:marked={square.marked}
           class:bingo={bingoSquares.has(index)}
+          class:inspected={index === inspectedIndex && square.marked}
           style:background="var(--sector-{square.colour})"
           aria-label={bingoSquares.has(index) ? `Casilla ${index + 1}, bingo` : `Casilla ${index + 1}`}
           aria-pressed={square.marked}
-          onclick={() => ontoggle(index)}
+          onclick={() => tap(index)}
         ></button>
       </li>
     {/each}
   </ul>
+  {#if inspectedIndex !== undefined && inspected?.marked}
+    <div class="mark-guess" role="status">
+      <p class="mark-guess-label">Casilla {inspectedIndex + 1}</p>
+      {#if inspected.guess === undefined}
+        <p class="mark-guess-text missing">Sin respuesta guardada</p>
+      {:else}
+        <p class="mark-guess-text">{inspected.guess}</p>
+      {/if}
+      <div class="mark-guess-actions">
+        <button class="button secondary" type="button" onclick={removeInspectedMark}>Quitar marca</button>
+        <button class="button secondary" type="button" onclick={() => (inspectedIndex = undefined)}>Cerrar</button>
+      </div>
+    </div>
+  {/if}
   <GuessField {guess} locked={guessLocked} {...guessActions} />
   <button class="button primary close" onclick={onclose}>Listo</button>
   <NewBoard confirm={confirmStartNew} {onstartnew} />
@@ -111,6 +143,12 @@
     outline-offset: 2px;
   }
 
+  .square.inspected {
+    z-index: 2;
+    outline: 4px dashed var(--ink);
+    outline-offset: 2px;
+  }
+
   .square:focus-visible {
     outline: none;
     box-shadow: var(--focus-ring);
@@ -138,5 +176,40 @@
 
   .close {
     width: 100%;
+  }
+
+  .mark-guess {
+    display: grid;
+    gap: 10px;
+    padding: 16px;
+    border-radius: var(--radius-panel);
+    background: rgb(18 8 46 / 0.35);
+  }
+
+  .mark-guess p {
+    margin: 0;
+  }
+
+  .mark-guess-label {
+    color: var(--text-muted);
+    font-weight: 700;
+  }
+
+  .mark-guess-text {
+    font-size: 1.3rem;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+
+  .mark-guess-text.missing {
+    font-size: 1rem;
+    font-weight: 400;
+    font-style: italic;
+  }
+
+  .mark-guess-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
   }
 </style>
