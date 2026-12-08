@@ -1,22 +1,33 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
+  import BingoCelebration from './BingoCelebration.svelte'
   import type { Square } from './board/board'
 
   let {
     squares,
     bingoLines,
+    celebrations,
     notice,
     ontoggle,
     onclose,
   }: {
     squares: Square[]
     bingoLines: number[][]
+    celebrations: number
     notice?: string
     ontoggle: (index: number) => void
     onclose: () => void
   } = $props()
 
+  const celebrationsBeforeOpening = untrack(() => celebrations)
   const bingoSquares = $derived(new Set(bingoLines.flat()))
 </script>
+
+{#key celebrations}
+  {#if celebrations > celebrationsBeforeOpening}
+    <BingoCelebration />
+  {/if}
+{/key}
 
 <section class="board">
   <h2>Mi cartón</h2>
