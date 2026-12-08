@@ -67,7 +67,7 @@
   }
 </script>
 
-<button class="link open-board" onclick={openToLook}>Mi cartón</button>
+<button class="link" onclick={openToLook}>Mi cartón</button>
 
 <dialog bind:this={dialog} class="sheet" aria-label="Mi cartón" onclose={() => (open = false)}>
   {#if open}
@@ -88,13 +88,6 @@
 </dialog>
 
 <style>
-  .open-board {
-    position: absolute;
-    top: calc(env(safe-area-inset-top) + 16px);
-    right: max(8px, env(safe-area-inset-right));
-    text-decoration: none;
-  }
-
   .sheet {
     box-sizing: border-box;
     width: 100%;

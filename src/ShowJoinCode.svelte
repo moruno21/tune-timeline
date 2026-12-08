@@ -8,7 +8,7 @@
   let dialog: HTMLDialogElement
 </script>
 
-<button class="link show-code" onclick={() => dialog.showModal()}>Código {joinCode}</button>
+<button class="link" onclick={() => dialog.showModal()}>Código {joinCode}</button>
 
 <dialog bind:this={dialog} aria-label="Unirse a la partida">
   <JoinCodePanel {joinCode} />
@@ -17,13 +17,6 @@
 </dialog>
 
 <style>
-  .show-code {
-    position: absolute;
-    top: calc(env(safe-area-inset-top) + 16px);
-    right: max(8px, env(safe-area-inset-right));
-    text-decoration: none;
-  }
-
   dialog {
     width: min(88vw, 380px);
     max-height: 90dvh;

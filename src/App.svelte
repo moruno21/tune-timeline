@@ -302,15 +302,16 @@
     onreject: () => board.rejectGuess(),
   }
 
+  const hasTopBar = $derived(guest !== undefined || turn.phase !== 'idle' || (host !== undefined && !joinOpen))
+
   function startTurn() {
     unlockAudio()
     void game.nextSong()
   }
 </script>
 
-<main>
+<main class:with-top-bar={hasTopBar}>
   {#if guest !== undefined}
-    <button class="link leave-guest" onclick={leaveAsGuest}>← Salir</button>
     <section class="guest">
       <p class="pill">Partida {guest.joinCode}</p>
       {#if linkedTurn.phase === 'roulette'}
@@ -353,10 +354,8 @@
       onclose={() => (joinOpen = false)}
     />
   {:else if host !== undefined && !hostStarted}
-    <button class="link leave-guest" onclick={leaveGame}>← Salir</button>
     <HostLobby {host} players={linkedPlayers} onstart={startHostedGame} />
   {:else if host !== undefined && turn.phase === 'idle'}
-    <button class="link leave-guest" onclick={leaveGame}>← Salir</button>
     <section class="guest">
       <p class="pill">Partida {host.joinCode}</p>
       <p class="status">Partida recuperada</p>
@@ -461,41 +460,68 @@
   {#if bingoCaller !== undefined && (guest !== undefined || (host !== undefined && hostStarted))}
     <BingoAnnouncement caller={bingoCaller} />
   {/if}
-  {#if turn.phase !== 'idle'}
-    <LeaveGame confirm={turn.phase !== 'exhausted' && turn.phase !== 'offline'} onleave={leaveGame} />
-    {#if host !== undefined}
-      <ShowJoinCode joinCode={host.joinCode} players={linkedPlayers} />
-    {/if}
-  {/if}
-  {#if turn.phase !== 'idle' || guest !== undefined}
-    {#if boardSquares.length > 0}
-      <BoardSheet
-        bind:this={boardSheet}
-        squares={boardSquares}
-        {bingoLines}
-        celebrations={bingoCelebrations}
-        {guess}
-        {guessLocked}
-        {guessActions}
-        onunmark={(index) => board.unmark(index)}
-        turnMarking={turnMarkingView && {
-          ...turnMarkingView,
-          onmark: (index) => turnMarking?.mark(index),
-          onundo: () => turnMarking?.undo(),
-        }}
-        confirmStartNew={startingNewBoardLosesMarks}
-        onstartnew={() => board.startNew()}
-      />
-    {/if}
+  {#if hasTopBar}
+    <div class="top-bar">
+      {#if guest !== undefined}
+        <button class="link" onclick={leaveAsGuest}>← Salir</button>
+      {:else if turn.phase !== 'idle'}
+        <LeaveGame confirm={turn.phase !== 'exhausted' && turn.phase !== 'offline'} onleave={leaveGame} />
+      {:else}
+        <button class="link" onclick={leaveGame}>← Salir</button>
+      {/if}
+      <div class="top-bar-end">
+        {#if host !== undefined && turn.phase !== 'idle'}
+          <ShowJoinCode joinCode={host.joinCode} players={linkedPlayers} />
+        {/if}
+        {#if (turn.phase !== 'idle' || guest !== undefined) && boardSquares.length > 0}
+          <BoardSheet
+            bind:this={boardSheet}
+            squares={boardSquares}
+            {bingoLines}
+            celebrations={bingoCelebrations}
+            {guess}
+            {guessLocked}
+            {guessActions}
+            onunmark={(index) => board.unmark(index)}
+            turnMarking={turnMarkingView && {
+              ...turnMarkingView,
+              onmark: (index) => turnMarking?.mark(index),
+              onundo: () => turnMarking?.undo(),
+            }}
+            confirmStartNew={startingNewBoardLosesMarks}
+            onstartnew={() => board.startNew()}
+          />
+        {/if}
+      </div>
+    </div>
   {/if}
   <audio bind:this={audio} preload="auto" onended={() => game.snippetEnded()}></audio>
 </main>
 
 <style>
-  .leave-guest {
+  .with-top-bar {
+    padding-top: calc(max(16px, env(safe-area-inset-top)) + 48px);
+  }
+
+  .top-bar {
     position: absolute;
-    top: calc(env(safe-area-inset-top) + 16px);
+    top: env(safe-area-inset-top);
+    right: max(8px, env(safe-area-inset-right));
     left: max(8px, env(safe-area-inset-left));
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 16px;
+  }
+
+  .top-bar-end {
+    display: flex;
+    gap: 4px;
+  }
+
+  .top-bar :global(.link) {
+    white-space: nowrap;
     text-decoration: none;
   }
 

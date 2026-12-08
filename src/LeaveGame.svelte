@@ -14,7 +14,7 @@
   }
 </script>
 
-<button class="link leave" onclick={requestLeave}>← Salir</button>
+<button class="link" onclick={requestLeave}>← Salir</button>
 
 <dialog bind:this={dialog} aria-labelledby="leave-title" aria-describedby="leave-body">
   <h2 id="leave-title">¿Terminar la partida?</h2>
@@ -26,13 +26,6 @@
 </dialog>
 
 <style>
-  .leave {
-    position: absolute;
-    top: calc(env(safe-area-inset-top) + 16px);
-    left: max(8px, env(safe-area-inset-left));
-    text-decoration: none;
-  }
-
   dialog {
     width: min(84vw, 340px);
     padding: 24px;
