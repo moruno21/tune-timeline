@@ -30,7 +30,7 @@ type StoredGame = {
 
 export async function hostLinkedGame({ store, random, now }: HostDependencies): Promise<LinkedHost> {
   const createdAt = now()
-  await deleteGamesCreatedBefore(store, createdAt - LINKED_GAME_LIFETIME)
+  await deleteGamesCreatedBefore(store, createdAt - LINKED_GAME_LIFETIME).catch(() => {})
   for (;;) {
     const joinCode = generateJoinCode(random)
     if (await store.claim(gamePath(joinCode), { hostUid: store.uid, createdAt })) return new LinkedHost(store, joinCode)

@@ -138,7 +138,7 @@
 
   function leaveGame() {
     game.leave()
-    void host?.leave()
+    void host?.leave().catch(() => {})
     host = undefined
     followPlayers(undefined)
   }
@@ -151,7 +151,7 @@
   }
 
   function leaveAsGuest() {
-    void guest?.leave()
+    void guest?.leave().catch(() => {})
     returnGuestHome()
   }
 

@@ -295,6 +295,16 @@ describe('Cleaning up old Linked Games', () => {
     expect((await joinLinkedGame({ ...guestPhone, joinCode: recent.joinCode, name: 'Bea' })).outcome).toBe('joined')
   })
 
+  it('still hosts the Linked Game when deleting old ones fails', async () => {
+    const { phone } = phones()
+    const store = phone().store
+    const failingCleanup = { ...store, read: () => Promise.reject(new Error('permission denied')) }
+
+    const host = await hostLinkedGame({ store: failingCleanup, random: fixedRandom(0), now: () => 0 })
+
+    expect(host.joinCode).toBe('AAAA')
+  })
+
   it('keeps a Linked Game created exactly 24 hours earlier', async () => {
     const { phone } = phones()
     const dayOld = await hostLinkedGame({ store: phone().store, random: fixedRandom(0), now: () => 0 })
