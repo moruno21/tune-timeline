@@ -33,6 +33,7 @@
   let boardOpen = $state(false)
   let boardSquares = $state<Square[]>(board.squares)
   let bingoLines = $state<number[][]>(board.bingoLines)
+  let startingNewBoardLosesMarks = $state(board.startingNewLosesMarks)
   let difficulty = $state<Difficulty>(game.difficulty)
   let allowedSongCount = $state(game.allowedSongCount)
   let decks = $state(game.decks)
@@ -49,6 +50,7 @@
     board.subscribe((current) => {
       boardSquares = current.squares
       bingoLines = current.bingoLines
+      startingNewBoardLosesMarks = current.startingNewLosesMarks
     }),
   )
 
@@ -106,7 +108,14 @@
   {#if turn.phase === 'idle' && settingsOpen}
     <SettingsScreen {game} onclose={closeSettings} />
   {:else if turn.phase === 'idle' && boardOpen}
-    <BoardScreen squares={boardSquares} {bingoLines} ontoggle={toggleMark} onclose={() => (boardOpen = false)} />
+    <BoardScreen
+      squares={boardSquares}
+      {bingoLines}
+      ontoggle={toggleMark}
+      confirmStartNew={startingNewBoardLosesMarks}
+      onstartnew={() => board.startNew()}
+      onclose={() => (boardOpen = false)}
+    />
   {:else if turn.phase === 'idle'}
     <HomeScreen
       {difficulty}
@@ -165,7 +174,13 @@
   {#if turn.phase !== 'idle'}
     <LeaveGame confirm={turn.phase !== 'exhausted' && turn.phase !== 'offline'} onleave={() => game.leave()} />
     {#if boardSquares.length > 0}
-      <BoardSheet squares={boardSquares} {bingoLines} onunmark={(index) => board.unmark(index)} />
+      <BoardSheet
+        squares={boardSquares}
+        {bingoLines}
+        onunmark={(index) => board.unmark(index)}
+        confirmStartNew={startingNewBoardLosesMarks}
+        onstartnew={() => board.startNew()}
+      />
     {/if}
   {/if}
   <audio bind:this={audio} preload="auto" onended={() => game.snippetEnded()}></audio>

@@ -6,7 +6,15 @@
     squares,
     bingoLines,
     onunmark,
-  }: { squares: Square[]; bingoLines: number[][]; onunmark: (index: number) => void } = $props()
+    confirmStartNew,
+    onstartnew,
+  }: {
+    squares: Square[]
+    bingoLines: number[][]
+    onunmark: (index: number) => void
+    confirmStartNew: boolean
+    onstartnew: () => void
+  } = $props()
 
   let dialog: HTMLDialogElement
 </script>
@@ -14,7 +22,7 @@
 <button class="link open-board" onclick={() => dialog.showModal()}>Mi cartón</button>
 
 <dialog bind:this={dialog} class="sheet" aria-label="Mi cartón">
-  <BoardScreen {squares} {bingoLines} ontoggle={onunmark} onclose={() => dialog.close()} />
+  <BoardScreen {squares} {bingoLines} ontoggle={onunmark} {confirmStartNew} {onstartnew} onclose={() => dialog.close()} />
 </dialog>
 
 <style>

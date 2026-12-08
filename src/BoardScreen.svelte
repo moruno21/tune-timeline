@@ -1,15 +1,20 @@
 <script lang="ts">
   import type { Square } from './board/board'
+  import NewBoard from './NewBoard.svelte'
 
   let {
     squares,
     bingoLines,
     ontoggle,
+    confirmStartNew,
+    onstartnew,
     onclose,
   }: {
     squares: Square[]
     bingoLines: number[][]
     ontoggle: (index: number) => void
+    confirmStartNew: boolean
+    onstartnew: () => void
     onclose: () => void
   } = $props()
 
@@ -34,6 +39,7 @@
     {/each}
   </ul>
   <button class="button primary close" onclick={onclose}>Listo</button>
+  <NewBoard confirm={confirmStartNew} {onstartnew} />
 </section>
 
 <style>
