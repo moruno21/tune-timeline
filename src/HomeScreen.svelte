@@ -11,6 +11,7 @@
     allowedSongCount,
     onstart,
     onopensettings,
+    onopenboard,
   }: {
     difficulty: Difficulty
     decks: DeckChoice[]
@@ -18,6 +19,7 @@
     allowedSongCount: number
     onstart: () => void
     onopensettings: () => void
+    onopenboard: () => void
   } = $props()
 
   const DIFFICULTY_LABELS: Record<Difficulty, string> = {
@@ -67,7 +69,10 @@
     {#if allowedSongCount === 0}
       <p class="notice">No hay canciones en juego. Cambia la partida para elegir mazos y décadas.</p>
     {/if}
-    <button class="button primary start" onclick={onstart} disabled={allowedSongCount === 0}>Empezar partida</button>
+    <div class="actions">
+      <button class="button secondary board" onclick={onopenboard}>Mi cartón</button>
+      <button class="button primary start" onclick={onstart} disabled={allowedSongCount === 0}>Empezar partida</button>
+    </div>
   </div>
 </section>
 
@@ -170,8 +175,17 @@
     font-size: 1.3rem;
   }
 
+  .actions {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 12px;
+  }
+
+  .board {
+    min-height: 68px;
+  }
+
   .start {
-    width: 100%;
     min-height: 68px;
     font-size: 1.5rem;
   }

@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
+  import { createBoard, type Square } from './board/board'
+  import BoardScreen from './BoardScreen.svelte'
   import { fetchTransport, localStorageStorage, mathRandom, realClock } from './browser-dependencies'
   import { CATEGORIES_BY_DIFFICULTY, categoryColour, type Difficulty } from './game/categories'
   import { createGame, type Turn } from './game/game'
@@ -22,9 +24,13 @@
     clock: realClock,
   })
 
+  const board = createBoard({ storage: localStorageStorage, random: mathRandom })
+
   let audio: HTMLAudioElement
   let turn = $state<Turn>(game.turn)
   let settingsOpen = $state(false)
+  let boardOpen = $state(false)
+  let boardSquares = $state<Square[]>(board.squares)
   let difficulty = $state<Difficulty>(game.difficulty)
   let allowedSongCount = $state(game.allowedSongCount)
   let decks = $state(game.decks)
@@ -37,6 +43,7 @@
     syncAudio(next)
   })
   onDestroy(unsubscribe)
+  onDestroy(board.subscribe((current) => (boardSquares = current.squares)))
 
   function syncAudio(next: Turn) {
     if (next.phase !== 'playing') {
@@ -72,6 +79,11 @@
     settingsOpen = false
   }
 
+  function openBoard() {
+    if (!board.exists) board.startNew()
+    boardOpen = true
+  }
+
   function startTurn() {
     unlockAudio()
     void game.nextSong()
@@ -81,6 +93,8 @@
 <main>
   {#if turn.phase === 'idle' && settingsOpen}
     <SettingsScreen {game} onclose={closeSettings} />
+  {:else if turn.phase === 'idle' && boardOpen}
+    <BoardScreen squares={boardSquares} onclose={() => (boardOpen = false)} />
   {:else if turn.phase === 'idle'}
     <HomeScreen
       {difficulty}
@@ -89,6 +103,7 @@
       {allowedSongCount}
       onstart={startTurn}
       onopensettings={() => (settingsOpen = true)}
+      onopenboard={openBoard}
     />
   {:else if turn.phase === 'exhausted'}
     <section class="exhausted">
