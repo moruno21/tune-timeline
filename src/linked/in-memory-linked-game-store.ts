@@ -6,7 +6,7 @@ type Subscription = { uid: string; segments: string[]; listener: (value: unknown
 
 type Connection = {
   online: boolean
-  pendingWrites: { segments: string[]; value: unknown }[]
+  pendingWrites: { segments: string[]; value: () => unknown }[]
   connectionListeners: Set<(connected: boolean) => void>
 }
 
@@ -15,6 +15,7 @@ export class InMemoryLinkedGameDatabase {
   private readonly subscriptions = new Set<Subscription>()
   private readonly connectionsByUid = new Map<string, Connection>()
   private connections = 0
+  private serverTime = 0
 
   connect(uid = `player-${this.connections + 1}`): LinkedGameStore {
     this.connections++
@@ -22,10 +23,8 @@ export class InMemoryLinkedGameDatabase {
     return {
       uid,
       read: async (path) => this.valueAt(segmentsOf(path)),
-      write: async (path, value) => {
-        if (connection.online) this.write(segmentsOf(path), value)
-        else connection.pendingWrites.push({ segments: segmentsOf(path), value })
-      },
+      write: async (path, value) => this.writeWhenOnline(connection, segmentsOf(path), () => value),
+      writeServerTime: async (path) => this.writeWhenOnline(connection, segmentsOf(path), () => ++this.serverTime),
       claim: async (path, value) => {
         const segments = segmentsOf(path)
         if (this.valueAt(segments) !== null) return false
@@ -55,11 +54,16 @@ export class InMemoryLinkedGameDatabase {
     if (connection.online === online) return
     connection.online = online
     if (online) {
-      for (const { segments, value } of connection.pendingWrites.splice(0)) this.write(segments, value)
+      for (const { segments, value } of connection.pendingWrites.splice(0)) this.write(segments, value())
       for (const subscription of [...this.subscriptions])
         if (subscription.uid === uid) subscription.listener(this.valueAt(subscription.segments))
     }
     for (const listener of [...connection.connectionListeners]) listener(online)
+  }
+
+  private writeWhenOnline(connection: Connection, segments: string[], value: () => unknown): void {
+    if (connection.online) this.write(segments, value())
+    else connection.pendingWrites.push({ segments, value })
   }
 
   private connectionOf(uid: string): Connection {

@@ -23,11 +23,11 @@ export async function resumeLinkedGame({
   connect,
 }: {
   storage: KeyValueStorage
-  connect: () => LinkedGameStore
+  connect: () => Promise<LinkedGameStore>
 }): Promise<RejoinedLinkedGame | undefined> {
   const remembered = rememberedSession(storage)
   if (remembered === undefined) return undefined
-  const resumed = await rejoinLinkedGame({ store: connect(), ...remembered })
+  const resumed = await rejoinLinkedGame({ store: await connect(), ...remembered })
   if (resumed === undefined) forgetLinkedSession(storage)
   return resumed
 }

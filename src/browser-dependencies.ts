@@ -1,5 +1,4 @@
 import type { Clock, HttpTransport, KeyValueStorage, RandomSource } from './game/dependencies'
-import { InMemoryLinkedGameDatabase } from './linked/in-memory-linked-game-store'
 import type { LinkedGameStore } from './linked/linked-game-store'
 
 export const fetchTransport: HttpTransport = {
@@ -49,9 +48,14 @@ export const realClock: Clock = {
   wait: (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)),
 }
 
-let linkedGameDatabase: InMemoryLinkedGameDatabase | undefined
+let linkedGameStore: Promise<LinkedGameStore> | undefined
 
-export function connectLinkedGameStore(): LinkedGameStore {
-  linkedGameDatabase ??= new InMemoryLinkedGameDatabase()
-  return linkedGameDatabase.connect()
+export function connectLinkedGameStore(): Promise<LinkedGameStore> {
+  const connecting = (linkedGameStore ??= import('./linked/firebase-linked-game-store').then(
+    ({ connectFirebaseLinkedGameStore }) => connectFirebaseLinkedGameStore(),
+  ))
+  connecting.catch(() => {
+    if (linkedGameStore === connecting) linkedGameStore = undefined
+  })
+  return connecting
 }

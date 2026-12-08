@@ -1,0 +1,84 @@
+{
+  "rules": {
+    "games": {
+      ".read": "auth != null",
+      "$joinCode": {
+        ".write": "auth != null && ((!data.exists() && newData.child('hostUid').val() === auth.uid) || (data.exists() && !newData.exists() && (data.child('hostUid').val() === auth.uid || data.child('createdAt').val() < now - 86400000)))",
+        ".validate": "$joinCode.matches(/^[ABCDEFGHJKMNPQRSTUVWXYZ]{4}$/) && newData.hasChildren(['hostUid', 'createdAt'])",
+        "hostUid": {
+          ".validate": "newData.isString() && (!data.exists() || newData.val() === data.val())"
+        },
+        "createdAt": {
+          ".validate": "newData.isNumber() && (!data.exists() || newData.val() === data.val())"
+        },
+        "ended": {
+          ".write": "auth != null && data.parent().child('hostUid').val() === auth.uid",
+          ".validate": "newData.isBoolean()"
+        },
+        "turn": {
+          ".write": "auth != null && data.parent().child('hostUid').val() === auth.uid",
+          ".validate": "newData.hasChildren(['phase'])",
+          "phase": {
+            ".validate": "newData.val() === 'waiting' || newData.val() === 'roulette' || newData.val() === 'snippet' || newData.val() === 'reveal'"
+          },
+          "categoryId": {
+            ".validate": "newData.isString() && newData.val().length <= 64"
+          },
+          "difficulty": {
+            ".validate": "newData.val() === 'beginners' || newData.val() === 'experts'"
+          },
+          "card": {
+            ".validate": "newData.parent().child('phase').val() === 'reveal' && newData.hasChildren(['artist', 'year', 'title'])",
+            "artist": {
+              ".validate": "newData.isString() && newData.val().length <= 200"
+            },
+            "year": {
+              ".validate": "newData.isNumber()"
+            },
+            "title": {
+              ".validate": "newData.isString() && newData.val().length <= 200"
+            },
+            "$other": {
+              ".validate": false
+            }
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "players": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && data.parent().parent().child('hostUid').exists()",
+            "name": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 24"
+            },
+            "guess": {
+              ".validate": "newData.hasChildren(['handedIn'])",
+              "handedIn": {
+                ".validate": "newData.val() === true"
+              },
+              "text": {
+                ".validate": "newData.isString() && newData.val().length <= 200 && root.child('games').child($joinCode).child('turn/phase').val() === 'reveal'"
+              },
+              "verdict": {
+                ".validate": "(newData.val() === 'accepted' || newData.val() === 'rejected') && newData.parent().child('text').exists()"
+              },
+              "$other": {
+                ".validate": false
+              }
+            },
+            "bingoCalledAt": {
+              ".validate": "newData.val() === now"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    }
+  }
+}

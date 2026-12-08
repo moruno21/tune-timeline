@@ -179,7 +179,7 @@ describe('Starting a Game', () => {
     const database = new InMemoryLinkedGameDatabase()
     const game = gameOn(new InMemoryStorage())
 
-    const host = await hostIfLinked({ game, connect: () => database.connect(), random: fixedRandom(0), now: () => 0 })
+    const host = await hostIfLinked({ game, connect: async () => database.connect(), random: fixedRandom(0), now: () => 0 })
 
     expect(host).toBeUndefined()
     expect(database.connectionCount).toBe(0)
@@ -190,7 +190,7 @@ describe('Starting a Game', () => {
     const game = gameOn(new InMemoryStorage())
     game.setLinked(true)
 
-    const host = await hostIfLinked({ game, connect: () => database.connect(), random: fixedRandom(0), now: () => 0 })
+    const host = await hostIfLinked({ game, connect: async () => database.connect(), random: fixedRandom(0), now: () => 0 })
 
     expect(host?.joinCode).toBe('AAAA')
     expect(database.connectionCount).toBe(1)
@@ -329,19 +329,17 @@ describe('Announcing a Bingo', () => {
 
   async function table() {
     const { phone } = phones()
-    let time = 0
-    const now = () => ++time
     const hostPhone = phone()
     hostPhone.board.startNew()
     const host = await hostLinkedGame({ store: hostPhone.store, random: fixedRandom(0), now: () => 0 })
     await host.setName('Ana')
-    host.callBingos(hostPhone.board, now)
+    host.callBingos(hostPhone.board)
     const guestPhones = ['Bea', 'Carlos'].map(() => phone())
     const guests: LinkedGuest[] = []
     for (const [index, name] of ['Bea', 'Carlos'].entries()) {
       guestPhones[index].board.startNew()
       const guest = joinedGuest(await joinLinkedGame({ ...guestPhones[index], joinCode: host.joinCode, name }))
-      guest.callBingos(guestPhones[index].board, now)
+      guest.callBingos(guestPhones[index].board)
       guests.push(guest)
     }
     const announced = new Map<string, string | undefined>()
@@ -418,7 +416,7 @@ describe('Announcing a Bingo', () => {
     let announced: string | undefined
     host.subscribeBingo((caller) => (announced = caller))
 
-    guest.callBingos(guestPhone.board, () => 1)
+    guest.callBingos(guestPhone.board)
     await settled()
 
     expect(announced).toBeUndefined()
@@ -431,7 +429,7 @@ describe('Announcing a Bingo', () => {
     const guest = joinedGuest(await joinLinkedGame({ ...guestPhone, joinCode: host.joinCode, name: 'Bea' }))
     let announced: string | undefined
     host.subscribeBingo((caller) => (announced = caller))
-    const stopCalling = guest.callBingos(guestPhone.board, () => 1)
+    const stopCalling = guest.callBingos(guestPhone.board)
     TOP_ROW.forEach((index) => markWithAcceptedGuess(guestPhone.board, index))
     await settled()
 
