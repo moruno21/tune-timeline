@@ -52,6 +52,15 @@ Every push to `main` runs `.github/workflows/deploy.yml`, which type-checks, tes
 
 One-time setup: in the repository settings, under **Pages**, set **Source** to **GitHub Actions**.
 
+### Linked Games database
+
+Linked Games sync through the Firebase project `temazo-4bf60` (ADR 0006). Its web config lives in `src/linked/firebase-config.ts`; the Firebase SDK is loaded only when a Linked Game is started, joined or resumed. The security rules live in `database.rules.json` and are not deployed by CI; deploy them by hand after changing them:
+
+```sh
+npx firebase-tools login
+npx firebase-tools deploy --only database
+```
+
 ## Installing and offline use
 
 The app is an installable PWA: `public/manifest.webmanifest` and the icons in `public/icons/` let players add it to the home screen. The production build emits `sw.js` (see `src/pwa/`), which precaches the app shell and the Included Decks (bundled into the app's JavaScript) so the installed app opens without network; Snippet lookups always go to the network. A build that changes any precached file gets a new cache version, so a deploy is picked up the next time the app opens online. Files added to `public/` must be listed in the `serviceWorker` plugin options in `vite.config.ts` to be available offline. The service worker only runs in production builds (`npm run build && npm run preview`).

@@ -139,7 +139,7 @@
       session.subscribePlayers((players) => (linkedPlayers = players)),
       session.subscribeBingo((caller) => (bingoCaller = caller)),
       session.subscribeConnection((connected) => (linkedConnected = connected)),
-      session.callBingos(board, Date.now),
+      session.callBingos(board),
       session.subscribeGuesses((guesses) => (playerGuesses = guesses)),
       session.shareGuess(board),
     ]
@@ -347,7 +347,7 @@
   {:else if joinOpen}
     <JoinScreen
       initialJoinCode={sharedJoinCode ?? ''}
-      join={(joinCode, name) => joinLinkedGame({ store: connectLinkedGameStore(), board, joinCode, name })}
+      join={async (joinCode, name) => joinLinkedGame({ store: await connectLinkedGameStore(), board, joinCode, name })}
       oncreateboard={() => board.startNew()}
       onjoined={joinedAsGuest}
       onclose={() => (joinOpen = false)}

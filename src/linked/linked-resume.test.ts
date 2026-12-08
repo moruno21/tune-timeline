@@ -31,7 +31,7 @@ describe('Resuming a Linked Game after a reload', () => {
   it('resumes a Guest as the same player, without a duplicate entry', async () => {
     const { database, host, guestStorage } = await table()
 
-    const resumed = await resumeLinkedGame({ storage: guestStorage, connect: () => database.connect('guest-uid') })
+    const resumed = await resumeLinkedGame({ storage: guestStorage, connect: async () => database.connect('guest-uid') })
 
     expect(resumed?.role).toBe('guest')
     expect(resumed?.session.joinCode).toBe(host.joinCode)
@@ -46,7 +46,7 @@ describe('Resuming a Linked Game after a reload', () => {
   it('resumes the Host driving the same Linked Game', async () => {
     const { database, host, hostStorage } = await table()
 
-    const resumed = await resumeLinkedGame({ storage: hostStorage, connect: () => database.connect('host-uid') })
+    const resumed = await resumeLinkedGame({ storage: hostStorage, connect: async () => database.connect('host-uid') })
 
     expect(resumed).toMatchObject({ role: 'host', started: false })
     expect(resumed?.session.joinCode).toBe(host.joinCode)
@@ -63,7 +63,7 @@ describe('Resuming a Linked Game after a reload', () => {
     })
     host.mirror(game)
 
-    const resumed = await resumeLinkedGame({ storage: hostStorage, connect: () => database.connect('host-uid') })
+    const resumed = await resumeLinkedGame({ storage: hostStorage, connect: async () => database.connect('host-uid') })
 
     expect(resumed).toMatchObject({ role: 'host', started: true })
   })
@@ -71,7 +71,7 @@ describe('Resuming a Linked Game after a reload', () => {
   it('never connects when the phone remembers no Linked Game', async () => {
     const database = new InMemoryLinkedGameDatabase()
 
-    const resumed = await resumeLinkedGame({ storage: new InMemoryStorage(), connect: () => database.connect() })
+    const resumed = await resumeLinkedGame({ storage: new InMemoryStorage(), connect: async () => database.connect() })
 
     expect(resumed).toBeUndefined()
     expect(database.connectionCount).toBe(0)
@@ -83,7 +83,7 @@ describe('Resuming a Linked Game after a reload', () => {
     forgetLinkedSession(guestStorage)
 
     expect(
-      await resumeLinkedGame({ storage: guestStorage, connect: () => database.connect('guest-uid') }),
+      await resumeLinkedGame({ storage: guestStorage, connect: async () => database.connect('guest-uid') }),
     ).toBeUndefined()
   })
 
@@ -91,9 +91,9 @@ describe('Resuming a Linked Game after a reload', () => {
     const { database, host, guestStorage } = await table()
     await database.connect('host-uid').write(`games/${host.joinCode}`, null)
 
-    const resumed = await resumeLinkedGame({ storage: guestStorage, connect: () => database.connect('guest-uid') })
+    const resumed = await resumeLinkedGame({ storage: guestStorage, connect: async () => database.connect('guest-uid') })
     const connections = database.connectionCount
-    const resumedAgain = await resumeLinkedGame({ storage: guestStorage, connect: () => database.connect('guest-uid') })
+    const resumedAgain = await resumeLinkedGame({ storage: guestStorage, connect: async () => database.connect('guest-uid') })
 
     expect(resumed).toBeUndefined()
     expect(resumedAgain).toBeUndefined()
@@ -106,7 +106,7 @@ describe('Resuming a Linked Game after a reload', () => {
     await host.leave()
 
     expect(
-      await resumeLinkedGame({ storage: guestStorage, connect: () => database.connect('guest-uid') }),
+      await resumeLinkedGame({ storage: guestStorage, connect: async () => database.connect('guest-uid') }),
     ).toBeUndefined()
   })
 
@@ -114,10 +114,10 @@ describe('Resuming a Linked Game after a reload', () => {
     const { database, guestStorage, hostStorage } = await table()
 
     expect(
-      await resumeLinkedGame({ storage: guestStorage, connect: () => database.connect('stranger-uid') }),
+      await resumeLinkedGame({ storage: guestStorage, connect: async () => database.connect('stranger-uid') }),
     ).toBeUndefined()
     expect(
-      await resumeLinkedGame({ storage: hostStorage, connect: () => database.connect('stranger-uid') }),
+      await resumeLinkedGame({ storage: hostStorage, connect: async () => database.connect('stranger-uid') }),
     ).toBeUndefined()
   })
 })

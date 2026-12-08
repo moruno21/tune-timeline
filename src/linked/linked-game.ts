@@ -69,11 +69,11 @@ export async function hostIfLinked({
   now,
 }: {
   game: Pick<Game, 'linked'>
-  connect: () => LinkedGameStore
+  connect: () => Promise<LinkedGameStore>
   random: RandomSource
   now: () => number
 }): Promise<LinkedHost | undefined> {
-  return game.linked ? hostLinkedGame({ store: connect(), random, now }) : undefined
+  return game.linked ? hostLinkedGame({ store: await connect(), random, now }) : undefined
 }
 
 export async function joinLinkedGame({ store, board, joinCode, name }: JoinRequest): Promise<JoinResult> {
@@ -138,7 +138,7 @@ abstract class LinkedPlayerSession {
     )
   }
 
-  callBingos(board: Board, now: () => number): () => void {
+  callBingos(board: Board): () => void {
     const bingoPath = `${gamePath(this.joinCode)}/players/${this.store.uid}/bingoCalledAt`
     let bingoLines: Set<string> | undefined
     let called = false
@@ -148,7 +148,7 @@ abstract class LinkedPlayerSession {
       bingoLines = keys
       if (hasNewLine && !called) {
         called = true
-        void this.store.write(bingoPath, now())
+        void this.store.writeServerTime(bingoPath)
       } else if (keys.size === 0 && called) {
         called = false
         void this.store.write(bingoPath, null)
