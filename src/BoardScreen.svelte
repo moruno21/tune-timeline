@@ -3,13 +3,17 @@
 
   let {
     squares,
+    notice,
     ontoggle,
     onclose,
-  }: { squares: Square[]; ontoggle: (index: number) => void; onclose: () => void } = $props()
+  }: { squares: Square[]; notice?: string; ontoggle: (index: number) => void; onclose: () => void } = $props()
 </script>
 
 <section class="board">
   <h2>Mi cartón</h2>
+  {#if notice}
+    <p class="notice" role="status">{notice}</p>
+  {/if}
   <ul class="grid" aria-label="Cartón">
     {#each squares as square, index (index)}
       <li>

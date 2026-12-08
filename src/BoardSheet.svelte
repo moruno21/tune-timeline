@@ -2,15 +2,50 @@
   import type { Square } from './board/board'
   import BoardScreen from './BoardScreen.svelte'
 
-  let { squares, onunmark }: { squares: Square[]; onunmark: (index: number) => void } = $props()
+  type TurnMarkingView = {
+    markedIndex: number | undefined
+    hasFreeSquare: boolean
+    onmark: (index: number) => void
+    onundo: () => void
+  }
+
+  let {
+    squares,
+    onunmark,
+    turnMarking,
+  }: { squares: Square[]; onunmark: (index: number) => void; turnMarking?: TurnMarkingView } = $props()
 
   let dialog: HTMLDialogElement
+  let markingRequested = $state(false)
+
+  const marking = $derived(markingRequested ? turnMarking : undefined)
+  const notice = $derived(
+    marking !== undefined && marking.markedIndex === undefined && !marking.hasFreeSquare
+      ? 'No te quedan casillas de este color'
+      : undefined,
+  )
+
+  export function openForTurn() {
+    markingRequested = true
+    dialog.showModal()
+  }
+
+  function openToLook() {
+    markingRequested = false
+    dialog.showModal()
+  }
+
+  function toggle(index: number) {
+    if (marking !== undefined && index === marking.markedIndex) marking.onundo()
+    else if (marking === undefined || squares[index]?.marked) onunmark(index)
+    else marking.onmark(index)
+  }
 </script>
 
-<button class="link open-board" onclick={() => dialog.showModal()}>Mi cartón</button>
+<button class="link open-board" onclick={openToLook}>Mi cartón</button>
 
 <dialog bind:this={dialog} class="sheet" aria-label="Mi cartón">
-  <BoardScreen {squares} ontoggle={onunmark} onclose={() => dialog.close()} />
+  <BoardScreen {squares} {notice} ontoggle={toggle} onclose={() => dialog.close()} />
 </dialog>
 
 <style>
