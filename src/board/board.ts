@@ -37,6 +37,7 @@ export function createBoard(dependencies: BoardDependencies): Board {
 export class Board {
   private stored: StoredBoard | undefined
   private pendingGuess: Guess = EMPTY_DRAFT
+  private openMarking: TurnMarking | undefined
   private readonly listeners = new Set<(board: Board) => void>()
 
   constructor(private readonly dependencies: BoardDependencies) {
@@ -70,15 +71,19 @@ export class Board {
     return this.pendingGuess
   }
 
+  get writingGuessLocked(): boolean {
+    return this.openMarking !== undefined
+  }
+
   writeGuess(text: string): void {
-    if (this.pendingGuess.status !== 'draft') return
+    if (this.pendingGuess.status !== 'draft' || this.writingGuessLocked) return
     this.pendingGuess = { status: 'draft', text }
     this.notify()
   }
 
   handInGuess(): boolean {
     const text = this.pendingGuess.text.trim()
-    if (this.pendingGuess.status !== 'draft' || text === '') return false
+    if (this.pendingGuess.status !== 'draft' || this.writingGuessLocked || text === '') return false
     this.pendingGuess = { status: 'handedIn', text }
     this.notify()
     return true
@@ -108,10 +113,11 @@ export class Board {
     this.save()
   }
 
-  mark(index: number): void {
-    if (this.pendingGuess.status !== 'accepted' || !this.placeMark(index, this.pendingGuess.text)) return
+  mark(index: number): boolean {
+    if (this.pendingGuess.status !== 'accepted' || !this.placeMark(index, this.pendingGuess.text)) return false
     this.pendingGuess = EMPTY_DRAFT
     this.save()
+    return true
   }
 
   unmark(index: number): void {
@@ -121,9 +127,30 @@ export class Board {
   }
 
   openTurnMarking(colour: CategoryColour): TurnMarking {
-    return new TurnMarking(this, colour, (index) => {
-      if (this.placeMark(index, undefined)) this.save()
+    this.openMarking?.close()
+    this.handInGuess()
+    const marking = new TurnMarking(this, colour, {
+      takeBack: (index) => this.takeBackTurnMark(index),
+      close: () => this.closeTurnMarking(marking),
     })
+    this.openMarking = marking
+    this.notify()
+    return marking
+  }
+
+  private takeBackTurnMark(index: number): void {
+    const guess = this.stored?.marks.get(index)
+    if (guess === undefined || this.pendingGuess.status !== 'draft') return
+    this.stored?.marks.delete(index)
+    this.pendingGuess = { status: 'accepted', text: guess }
+    this.save()
+  }
+
+  private closeTurnMarking(marking: TurnMarking): void {
+    if (this.openMarking !== marking) return
+    this.openMarking = undefined
+    if (this.pendingGuess.status === 'handedIn') this.pendingGuess = EMPTY_DRAFT
+    this.notify()
   }
 
   private placeMark(index: number, guess: string | undefined): boolean {
@@ -151,7 +178,7 @@ export class TurnMarking {
   constructor(
     private readonly board: Board,
     readonly colour: CategoryColour,
-    private readonly placeMark: (index: number) => void,
+    private readonly turn: { takeBack: (index: number) => void; close: () => void },
   ) {}
 
   get markedIndex(): number | undefined {
@@ -168,19 +195,22 @@ export class TurnMarking {
     if (this.closed || this.markedIndex !== undefined) return false
     if (square === undefined || square.marked || square.colour !== this.colour) return false
     this.marked = index
-    this.placeMark(index)
-    return true
+    if (this.board.mark(index)) return true
+    this.marked = undefined
+    return false
   }
 
   undo(): void {
     const index = this.markedIndex
     if (this.closed || index === undefined) return
     this.marked = undefined
-    this.board.unmark(index)
+    this.turn.takeBack(index)
   }
 
   close(): void {
+    if (this.closed) return
     this.closed = true
+    this.turn.close()
   }
 }
 

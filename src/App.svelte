@@ -37,6 +37,7 @@
   let bingoLines = $state<number[][]>(board.bingoLines)
   let startingNewBoardLosesMarks = $state(board.startingNewLosesMarks)
   let guess = $state<Guess>(board.guess)
+  let guessLocked = $state(board.writingGuessLocked)
   let bingoCelebrations = $state(0)
   let difficulty = $state<Difficulty>(game.difficulty)
   let allowedSongCount = $state(game.allowedSongCount)
@@ -60,6 +61,7 @@
       bingoLines = current.bingoLines
       startingNewBoardLosesMarks = current.startingNewLosesMarks
       guess = current.guess
+      guessLocked = current.writingGuessLocked
       readTurnMarking()
     }),
   )
@@ -225,6 +227,7 @@
         {bingoLines}
         celebrations={bingoCelebrations}
         {guess}
+        {guessLocked}
         {guessActions}
         onunmark={(index) => board.unmark(index)}
         turnMarking={turnMarkingView && {

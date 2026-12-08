@@ -16,6 +16,7 @@
     bingoLines,
     celebrations,
     guess,
+    guessLocked,
     guessActions,
     onunmark,
     turnMarking,
@@ -26,6 +27,7 @@
     bingoLines: number[][]
     celebrations: number
     guess: Guess
+    guessLocked: boolean
     guessActions: GuessActions
     onunmark: (index: number) => void
     turnMarking?: TurnMarkingView
@@ -39,7 +41,7 @@
 
   const marking = $derived(markingRequested ? turnMarking : undefined)
   const notice = $derived(
-    marking !== undefined && marking.markedIndex === undefined && !marking.hasFreeSquare
+    marking !== undefined && guess.status === 'accepted' && marking.markedIndex === undefined && !marking.hasFreeSquare
       ? 'No te quedan casillas de este color'
       : undefined,
   )
@@ -74,6 +76,7 @@
       {bingoLines}
       {celebrations}
       {guess}
+      {guessLocked}
       {guessActions}
       {notice}
       ontoggle={toggle}

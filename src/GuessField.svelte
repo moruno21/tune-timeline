@@ -10,7 +10,14 @@
 <script lang="ts">
   import type { Guess } from './board/board'
 
-  let { guess, onwrite, onhandin, onaccept, onreject }: { guess: Guess } & GuessActions = $props()
+  let {
+    guess,
+    locked = false,
+    onwrite,
+    onhandin,
+    onaccept,
+    onreject,
+  }: { guess: Guess; locked?: boolean } & GuessActions = $props()
 
   const blank = $derived(guess.text.trim() === '')
 
@@ -28,10 +35,12 @@
     autocomplete="off"
     placeholder="Escribe tu respuesta"
     value={guess.text}
-    readonly={guess.status !== 'draft'}
+    readonly={guess.status !== 'draft' || locked}
     oninput={(event) => onwrite(event.currentTarget.value)}
   />
-  {#if guess.status === 'draft'}
+  {#if guess.status === 'draft' && locked}
+    <p class="hint" role="status">Sin respuesta en este turno</p>
+  {:else if guess.status === 'draft'}
     <button class="button primary" type="submit" disabled={blank}>Entregar</button>
   {:else if guess.status === 'handedIn'}
     <p class="hint" role="status">Respuesta entregada. ¿La da por buena la mesa?</p>

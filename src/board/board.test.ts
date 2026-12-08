@@ -307,21 +307,127 @@ describe('Turn marking', () => {
     return board.squares.flatMap((square, index) => (square.marked ? [index] : []))
   }
 
-  it('marks a free square of the Turn colour', () => {
+  function revealWithAcceptedGuess(board: Board, colour: CategoryColour, text = 'Guess') {
+    board.writeGuess(text)
+    const marking = board.openTurnMarking(colour)
+    board.acceptGuess()
+    return marking
+  }
+
+  it('marks a free square of the Turn colour with the accepted Guess', () => {
     const board = startedBoard()
     const [pinkSquare] = indexesOf(board, 'pink')
-    const marking = board.openTurnMarking('pink')
+    const marking = revealWithAcceptedGuess(board, 'pink', 'Bohemian Rhapsody')
 
     expect(marking.mark(pinkSquare)).toBe(true)
 
     expect(markedIndexes(board)).toEqual([pinkSquare])
+    expect(board.squares[pinkSquare].guess).toBe('Bohemian Rhapsody')
     expect(marking.markedIndex).toBe(pinkSquare)
+    expect(board.guess).toEqual<Guess>({ status: 'draft', text: '' })
+  })
+
+  it('locks a written draft as a handed-in Guess at the Reveal', () => {
+    const board = startedBoard()
+    board.writeGuess('  1985 ')
+
+    board.openTurnMarking('pink')
+
+    expect(board.guess).toEqual<Guess>({ status: 'handedIn', text: '1985' })
+  })
+
+  it('keeps a Guess already handed in before the Reveal', () => {
+    const board = startedBoard()
+    board.writeGuess('Queen')
+    board.handInGuess()
+
+    board.openTurnMarking('pink')
+
+    expect(board.guess).toEqual<Guess>({ status: 'handedIn', text: 'Queen' })
+  })
+
+  it('refuses to mark while the Guess awaits judgement', () => {
+    const board = startedBoard()
+    const [pinkSquare] = indexesOf(board, 'pink')
+    board.writeGuess('Queen')
+    const marking = board.openTurnMarking('pink')
+
+    expect(marking.mark(pinkSquare)).toBe(false)
+    expect(markedIndexes(board)).toEqual([])
+  })
+
+  it('refuses to mark after the Guess is rejected', () => {
+    const board = startedBoard()
+    const [pinkSquare] = indexesOf(board, 'pink')
+    board.writeGuess('Queen')
+    const marking = board.openTurnMarking('pink')
+    board.rejectGuess()
+
+    expect(marking.mark(pinkSquare)).toBe(false)
+    expect(markedIndexes(board)).toEqual([])
+  })
+
+  it('yields no Guess from an empty draft and allows no Mark that Turn', () => {
+    const board = startedBoard()
+    const [pinkSquare] = indexesOf(board, 'pink')
+    board.writeGuess('   ')
+    const marking = board.openTurnMarking('pink')
+
+    board.writeGuess('Queen')
+    expect(board.handInGuess()).toBe(false)
+    board.acceptGuess()
+
+    expect(board.guess.status).toBe('draft')
+    expect(board.writingGuessLocked).toBe(true)
+    expect(marking.mark(pinkSquare)).toBe(false)
+    expect(markedIndexes(board)).toEqual([])
+  })
+
+  it('lets a new Guess be written once Turn marking closes', () => {
+    const board = startedBoard()
+    const marking = board.openTurnMarking('pink')
+
+    marking.close()
+    board.writeGuess('Queen')
+
+    expect(board.writingGuessLocked).toBe(false)
+    expect(board.guess).toEqual<Guess>({ status: 'draft', text: 'Queen' })
+  })
+
+  it('discards an unjudged Guess when Turn marking closes', () => {
+    const board = startedBoard()
+    board.writeGuess('Queen')
+    const marking = board.openTurnMarking('pink')
+
+    marking.close()
+
+    expect(board.guess).toEqual<Guess>({ status: 'draft', text: '' })
+  })
+
+  it('keeps an accepted Guess without a Mark when Turn marking closes', () => {
+    const board = startedBoard()
+    const marking = revealWithAcceptedGuess(board, 'pink', 'Queen')
+
+    marking.close()
+
+    expect(board.guess).toEqual<Guess>({ status: 'accepted', text: 'Queen' })
+  })
+
+  it('returns the Guess to accepted when the Turn Mark is undone', () => {
+    const board = startedBoard()
+    const [pinkSquare] = indexesOf(board, 'pink')
+    const marking = revealWithAcceptedGuess(board, 'pink', 'Queen')
+    marking.mark(pinkSquare)
+
+    marking.undo()
+
+    expect(board.guess).toEqual<Guess>({ status: 'accepted', text: 'Queen' })
   })
 
   it('tells subscribers about the Turn Mark once it is recorded', () => {
     const board = startedBoard()
     const [pinkSquare] = indexesOf(board, 'pink')
-    const marking = board.openTurnMarking('pink')
+    const marking = revealWithAcceptedGuess(board, 'pink')
     const seen: (number | undefined)[] = []
     board.subscribe(() => seen.push(marking.markedIndex))
 
@@ -334,7 +440,7 @@ describe('Turn marking', () => {
   it('refuses a square of another colour', () => {
     const board = startedBoard()
     const [blueSquare] = indexesOf(board, 'blue')
-    const marking = board.openTurnMarking('pink')
+    const marking = revealWithAcceptedGuess(board, 'pink')
 
     expect(marking.mark(blueSquare)).toBe(false)
 
@@ -346,7 +452,7 @@ describe('Turn marking', () => {
     const board = startedBoard()
     const [pinkSquare] = indexesOf(board, 'pink')
     markWithGuess(board, pinkSquare)
-    const marking = board.openTurnMarking('pink')
+    const marking = revealWithAcceptedGuess(board, 'pink')
 
     expect(marking.mark(pinkSquare)).toBe(false)
     expect(marking.markedIndex).toBeUndefined()
@@ -355,7 +461,7 @@ describe('Turn marking', () => {
   it('refuses a second Mark in the same Turn', () => {
     const board = startedBoard()
     const [first, second] = indexesOf(board, 'pink')
-    const marking = board.openTurnMarking('pink')
+    const marking = revealWithAcceptedGuess(board, 'pink')
     marking.mark(first)
 
     expect(marking.mark(second)).toBe(false)
@@ -366,7 +472,7 @@ describe('Turn marking', () => {
   it('undoes the Turn Mark and lets it be replaced while open', () => {
     const board = startedBoard()
     const [first, second] = indexesOf(board, 'pink')
-    const marking = board.openTurnMarking('pink')
+    const marking = revealWithAcceptedGuess(board, 'pink')
     marking.mark(first)
 
     marking.undo()
@@ -381,7 +487,7 @@ describe('Turn marking', () => {
     const board = startedBoard()
     const [earlier, turnSquare] = indexesOf(board, 'pink')
     markWithGuess(board, earlier)
-    const marking = board.openTurnMarking('pink')
+    const marking = revealWithAcceptedGuess(board, 'pink')
     marking.mark(turnSquare)
 
     marking.undo()
@@ -393,7 +499,7 @@ describe('Turn marking', () => {
   it('allows no Mark and no undo once closed', () => {
     const board = startedBoard()
     const [first, second] = indexesOf(board, 'pink')
-    const marking = board.openTurnMarking('pink')
+    const marking = revealWithAcceptedGuess(board, 'pink')
     marking.mark(first)
 
     marking.close()
@@ -406,7 +512,7 @@ describe('Turn marking', () => {
   it('allows no Mark after closing even without one made', () => {
     const board = startedBoard()
     const [pinkSquare] = indexesOf(board, 'pink')
-    const marking = board.openTurnMarking('pink')
+    const marking = revealWithAcceptedGuess(board, 'pink')
 
     marking.close()
 
@@ -420,10 +526,11 @@ describe('Turn marking', () => {
     const [last, ...others] = pinkSquares
     for (const index of others) markWithGuess(board, index)
 
-    const marking = board.openTurnMarking('pink')
+    const marking = revealWithAcceptedGuess(board, 'pink')
     expect(marking.hasFreeSquare).toBe(true)
 
-    markWithGuess(board, last)
+    marking.mark(last)
+    marking.close()
     expect(marking.hasFreeSquare).toBe(false)
     expect(board.openTurnMarking('blue').hasFreeSquare).toBe(true)
   })
