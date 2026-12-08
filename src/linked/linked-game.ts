@@ -21,12 +21,9 @@ export type JoinResult =
   | { outcome: 'unknown-join-code' }
   | { outcome: 'needs-board' }
 
-type StoredGame = {
-  hostUid: string
-  createdAt?: unknown
-  ended?: unknown
-  players?: Record<string, { name?: unknown }>
-}
+type StoredPlayer = { name?: unknown; bingoCalledAt?: unknown }
+
+type StoredGame = { hostUid: string; createdAt?: unknown; ended?: unknown; players?: Record<string, StoredPlayer> }
 
 export async function hostLinkedGame({ store, random, now }: HostDependencies): Promise<LinkedHost> {
   const createdAt = now()
@@ -102,6 +99,34 @@ abstract class LinkedPlayerSession {
   subscribePlayers(listener: (players: LinkedPlayer[]) => void): () => void {
     return this.store.subscribe(gamePath(this.joinCode), (game) => listener(isStoredGame(game) ? playersOf(game) : []))
   }
+
+  callBingos(board: Board, now: () => number): () => void {
+    const bingoPath = `${gamePath(this.joinCode)}/players/${this.store.uid}/bingoCalledAt`
+    let bingoLines: Set<string> | undefined
+    let called = false
+    const stopWatchingBoard = board.subscribe(({ bingoLines: current }) => {
+      const keys = new Set(current.map((line) => line.join(',')))
+      const hasNewLine = bingoLines !== undefined && [...keys].some((key) => !bingoLines?.has(key))
+      bingoLines = keys
+      if (hasNewLine && !called) {
+        called = true
+        void this.store.write(bingoPath, now())
+      } else if (keys.size === 0 && called) {
+        called = false
+        void this.store.write(bingoPath, null)
+      }
+    })
+    return () => {
+      stopWatchingBoard()
+      if (called) void this.store.write(bingoPath, null)
+    }
+  }
+
+  subscribeBingo(listener: (caller: string | undefined) => void): () => void {
+    return this.store.subscribe(gamePath(this.joinCode), (game) =>
+      listener(isStoredGame(game) ? firstBingoCaller(game) : undefined),
+    )
+  }
 }
 
 export class LinkedHost extends LinkedPlayerSession {
@@ -130,6 +155,14 @@ function playersOf({ hostUid, players = {} }: StoredGame): LinkedPlayer[] {
   return Object.entries(players)
     .flatMap(([uid, { name }]) => (typeof name === 'string' && name !== '' ? [{ name, host: uid === hostUid }] : []))
     .sort((first, second) => Number(second.host) - Number(first.host))
+}
+
+function firstBingoCaller({ players = {} }: StoredGame): string | undefined {
+  return Object.entries(players)
+    .flatMap(([uid, { name, bingoCalledAt }]) =>
+      typeof name === 'string' && typeof bingoCalledAt === 'number' ? [{ uid, name, bingoCalledAt }] : [],
+    )
+    .sort((first, second) => first.bingoCalledAt - second.bingoCalledAt || first.uid.localeCompare(second.uid))[0]?.name
 }
 
 function isStoredGame(value: unknown): value is StoredGame {
