@@ -36,38 +36,41 @@
     <p class="tagline">El juego de adivinar temazos</p>
   </header>
 
-  <dl class="summary">
-    <div class="row">
-      <dt>Dificultad</dt>
-      <dd>{DIFFICULTY_LABELS[difficulty]}</dd>
-    </div>
-    <div class="row">
-      <dt>Mazos</dt>
-      <dd>{summarizeDecks(selectedDeckNames)}</dd>
-    </div>
-    <div class="row">
-      <dt>Décadas</dt>
-      <dd>
-        {summarizeDecades(decades)}
-        <span class="swatches" aria-hidden="true">
-          {#each decades as choice (choice.decade)}
-            <span
-              class="swatch"
-              class:dimmed={!choice.allowed}
-              style:--swatch-colour="var(--card-{cardColour(choice.decade)})"
-            ></span>
-          {/each}
+  <button class="summary" onclick={onopensettings} aria-label="Editar partida" aria-describedby="game-summary">
+    <svg class="edit" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4" />
+    </svg>
+    <span class="rows" id="game-summary">
+      <span class="row">
+        <span class="label">Dificultad</span>
+        <span class="value">{DIFFICULTY_LABELS[difficulty]}</span>
+      </span>
+      <span class="row">
+        <span class="label">Mazos</span>
+        <span class="value">{summarizeDecks(selectedDeckNames)}</span>
+      </span>
+      <span class="row">
+        <span class="label">Décadas</span>
+        <span class="value">
+          {summarizeDecades(decades)}
+          <span class="swatches" aria-hidden="true">
+            {#each decades as choice (choice.decade)}
+              <span
+                class="swatch"
+                class:dimmed={!choice.allowed}
+                style:--swatch-colour="var(--card-{cardColour(choice.decade)})"
+              ></span>
+            {/each}
+          </span>
         </span>
-      </dd>
-    </div>
-  </dl>
-
-  <button class="button secondary change" onclick={onopensettings}>Cambiar partida</button>
+      </span>
+    </span>
+  </button>
 
   <div class="dock">
     <p class="count">{allowedSongCount === 1 ? '1 canción en juego' : `${allowedSongCount} canciones en juego`}</p>
     {#if allowedSongCount === 0}
-      <p class="notice">No hay canciones en juego. Cambia la partida para elegir mazos y décadas.</p>
+      <p class="notice">No hay canciones en juego. Toca la partida para elegir mazos y décadas.</p>
     {/if}
     <div class="actions">
       <button class="button secondary board" onclick={onopenboard}>Mi cartón</button>
@@ -110,13 +113,47 @@
   }
 
   .summary {
-    display: grid;
-    gap: 14px;
+    position: relative;
+    display: block;
     margin: 0;
-    padding: 18px 20px;
+    padding: 18px 56px 18px 20px;
+    border: none;
     border-radius: var(--radius-panel);
     background: var(--surface);
     color: var(--ink);
+    box-shadow: var(--secondary-shadow);
+    text-align: left;
+    transition:
+      transform 0.08s ease-out,
+      box-shadow 0.08s ease-out;
+  }
+
+  .summary:active {
+    transform: translateY(6px);
+    box-shadow: none;
+  }
+
+  .summary:focus-visible {
+    box-shadow: var(--secondary-shadow), var(--focus-ring);
+  }
+
+  .edit {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    width: 24px;
+    height: 24px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    opacity: 0.6;
+  }
+
+  .rows {
+    display: grid;
+    gap: 14px;
   }
 
   .row {
@@ -125,7 +162,7 @@
     min-width: 0;
   }
 
-  dt {
+  .label {
     font-size: 0.85rem;
     font-weight: 800;
     letter-spacing: 0.06em;
@@ -133,7 +170,7 @@
     opacity: 0.6;
   }
 
-  dd {
+  .value {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -188,5 +225,15 @@
   .start {
     min-height: 68px;
     font-size: 1.5rem;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .summary {
+      transition: none;
+    }
+
+    .summary:active {
+      transform: none;
+    }
   }
 </style>
