@@ -28,6 +28,7 @@
     type LinkedHost,
     type LinkedPlayer,
   } from './linked/linked-game'
+  import type { LinkedTurn } from './linked/linked-turn'
   import PlayerList from './PlayerList.svelte'
   import { hideSongFromSystem } from './no-spoilers'
   import Roulette from './Roulette.svelte'
@@ -69,6 +70,9 @@
   let guest = $state<LinkedGuest>()
   let linkedPlayers = $state<LinkedPlayer[]>([])
   let stopFollowingPlayers: (() => void) | undefined
+  let linkedTurn = $state<LinkedTurn>({ phase: 'waiting' })
+  let stopFollowingTurn: (() => void) | undefined
+  let stopMirroring: (() => void) | undefined
   const sharedJoinCode = takeJoinCodeFromUrl()
   let joinOpen = $state(sharedJoinCode !== undefined)
   let startedTake: { snippetUrl: string; take: number } | undefined
@@ -95,6 +99,8 @@
   )
   onDestroy(onNewBingo(board, () => bingoCelebrations++))
   onDestroy(() => stopFollowingPlayers?.())
+  onDestroy(() => stopFollowingTurn?.())
+  onDestroy(() => stopMirroring?.())
 
   function takeJoinCodeFromUrl(): string | undefined {
     const joinCode = joinCodeFromUrl(location.href)
@@ -131,11 +137,15 @@
 
   function startHostedGame() {
     hostStarted = true
+    stopMirroring?.()
+    stopMirroring = host?.mirror(game)
     startTurn()
   }
 
   function leaveGame() {
     game.leave()
+    stopMirroring?.()
+    stopMirroring = undefined
     host = undefined
     followPlayers(undefined)
   }
@@ -144,11 +154,19 @@
     guest = joined
     joinOpen = false
     followPlayers(joined)
+    followTurn(joined)
   }
 
   function leaveAsGuest() {
     guest = undefined
     followPlayers(undefined)
+    followTurn(undefined)
+  }
+
+  function followTurn(session: LinkedGuest | undefined) {
+    stopFollowingTurn?.()
+    linkedTurn = { phase: 'waiting' }
+    stopFollowingTurn = session?.subscribeTurn((current) => (linkedTurn = current))
   }
 
   function syncTurnMarking(next: Turn) {
@@ -231,8 +249,23 @@
     <button class="link leave-guest" onclick={leaveAsGuest}>← Salir</button>
     <section class="guest">
       <p class="pill">Partida {guest.joinCode}</p>
-      <p class="status">Esperando al anfitrión…</p>
-      <PlayerList players={linkedPlayers} />
+      {#if linkedTurn.phase === 'roulette'}
+        <Roulette categories={CATEGORIES_BY_DIFFICULTY[linkedTurn.difficulty]} category={linkedTurn.category} />
+      {:else if linkedTurn.phase === 'snippet'}
+        <p class="pill category" style:background="var(--sector-{categoryColour(linkedTurn.category.id)})">
+          {linkedTurn.category.label}
+        </p>
+        <Equalizer active />
+        <p class="status">Sonando en el móvil del anfitrión</p>
+      {:else if linkedTurn.phase === 'reveal'}
+        <p class="pill category" style:background="var(--sector-{categoryColour(linkedTurn.category.id)})">
+          {linkedTurn.category.label}
+        </p>
+        <SongCard card={linkedTurn.card} />
+      {:else}
+        <p class="status">Esperando al anfitrión…</p>
+        <PlayerList players={linkedPlayers} />
+      {/if}
     </section>
   {:else if joinOpen}
     <JoinScreen
