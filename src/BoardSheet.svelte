@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { flushSync } from 'svelte'
   import type { Square } from './board/board'
   import BoardScreen from './BoardScreen.svelte'
 
@@ -15,12 +16,20 @@
   } = $props()
 
   let dialog: HTMLDialogElement
+  let open = $state(false)
+
+  function openSheet() {
+    flushSync(() => (open = true))
+    dialog.showModal()
+  }
 </script>
 
-<button class="link open-board" onclick={() => dialog.showModal()}>Mi cartón</button>
+<button class="link open-board" onclick={openSheet}>Mi cartón</button>
 
-<dialog bind:this={dialog} class="sheet" aria-label="Mi cartón">
-  <BoardScreen {squares} {bingoLines} {celebrations} ontoggle={onunmark} onclose={() => dialog.close()} />
+<dialog bind:this={dialog} class="sheet" aria-label="Mi cartón" onclose={() => (open = false)}>
+  {#if open}
+    <BoardScreen {squares} {bingoLines} {celebrations} ontoggle={onunmark} onclose={() => dialog.close()} />
+  {/if}
 </dialog>
 
 <style>
