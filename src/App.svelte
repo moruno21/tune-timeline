@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
-  import { createBoard, type Square } from './board/board'
   import { onNewBingo } from './board/bingo-celebration'
+  import { createBoard, type Square, type TurnMarking } from './board/board'
   import BoardScreen from './BoardScreen.svelte'
   import BoardSheet from './BoardSheet.svelte'
   import { fetchTransport, localStorageStorage, mathRandom, realClock } from './browser-dependencies'
@@ -40,20 +40,42 @@
   let decks = $state(game.decks)
   let decades = $state(game.decades)
   let startedTake: { snippetUrl: string; take: number } | undefined
+  let turnMarking: TurnMarking | undefined
+  let turnMarkingView = $state<{ markedIndex: number | undefined; hasFreeSquare: boolean } | undefined>()
+  let boardSheet = $state<ReturnType<typeof BoardSheet>>()
 
   const unsubscribe = game.subscribe((next) => {
     turn = next
     hideSongFromSystem()
     syncAudio(next)
+    syncTurnMarking(next)
   })
   onDestroy(unsubscribe)
   onDestroy(
     board.subscribe((current) => {
       boardSquares = current.squares
       bingoLines = current.bingoLines
+      readTurnMarking()
     }),
   )
   onDestroy(onNewBingo(board, () => bingoCelebrations++))
+
+  function syncTurnMarking(next: Turn) {
+    if (next.phase === 'revealed') {
+      if (turnMarking === undefined && board.exists) turnMarking = board.openTurnMarking(categoryColour(next.category.id))
+    } else {
+      turnMarking?.close()
+      turnMarking = undefined
+    }
+    readTurnMarking()
+  }
+
+  function readTurnMarking() {
+    turnMarkingView =
+      turnMarking === undefined
+        ? undefined
+        : { markedIndex: turnMarking.markedIndex, hasFreeSquare: turnMarking.hasFreeSquare }
+  }
 
   function syncAudio(next: Turn) {
     if (next.phase !== 'playing') {
@@ -168,6 +190,13 @@
     <section class="card">
       <p class="pill category" style:background="var(--sector-{categoryColour(turn.category.id)})">{turn.category.label}</p>
       <SongCard card={turn.card} />
+      {#if turnMarkingView !== undefined}
+        <button
+          class="button primary mark-turn"
+          style:background="var(--sector-{categoryColour(turn.category.id)})"
+          onclick={() => boardSheet?.openForTurn()}>Marcar en mi cartón</button
+        >
+      {/if}
       <button class="button primary next" onclick={startTurn}>Siguiente canción</button>
     </section>
   {/if}
@@ -175,10 +204,16 @@
     <LeaveGame confirm={turn.phase !== 'exhausted' && turn.phase !== 'offline'} onleave={() => game.leave()} />
     {#if boardSquares.length > 0}
       <BoardSheet
+        bind:this={boardSheet}
         squares={boardSquares}
         {bingoLines}
         celebrations={bingoCelebrations}
         onunmark={(index) => board.unmark(index)}
+        turnMarking={turnMarkingView && {
+          ...turnMarkingView,
+          onmark: (index) => turnMarking?.mark(index),
+          onundo: () => turnMarking?.undo(),
+        }}
       />
     {/if}
   {/if}

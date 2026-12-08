@@ -7,12 +7,14 @@
     squares,
     bingoLines,
     celebrations,
+    notice,
     ontoggle,
     onclose,
   }: {
     squares: Square[]
     bingoLines: number[][]
     celebrations: number
+    notice?: string
     ontoggle: (index: number) => void
     onclose: () => void
   } = $props()
@@ -29,6 +31,9 @@
 
 <section class="board">
   <h2>Mi cartón</h2>
+  {#if notice}
+    <p class="notice" role="status">{notice}</p>
+  {/if}
   <ul class="grid" aria-label="Cartón">
     {#each squares as square, index (index)}
       <li>

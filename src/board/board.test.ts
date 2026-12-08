@@ -281,3 +281,140 @@ describe('Bingo', () => {
     expect(createBoard({ storage: new InMemoryStorage(), random: seededRandom(1) }).bingoLines).toEqual([])
   })
 })
+
+describe('Turn marking', () => {
+  function startedBoard() {
+    const board = createBoard({ storage: new InMemoryStorage(), random: seededRandom(1) })
+    board.startNew()
+    return board
+  }
+
+  function indexesOf(board: Board, colour: CategoryColour) {
+    return board.squares.flatMap((square, index) => (square.colour === colour ? [index] : []))
+  }
+
+  function markedIndexes(board: Board) {
+    return board.squares.flatMap((square, index) => (square.marked ? [index] : []))
+  }
+
+  it('marks a free square of the Turn colour', () => {
+    const board = startedBoard()
+    const [pinkSquare] = indexesOf(board, 'pink')
+    const marking = board.openTurnMarking('pink')
+
+    expect(marking.mark(pinkSquare)).toBe(true)
+
+    expect(markedIndexes(board)).toEqual([pinkSquare])
+    expect(marking.markedIndex).toBe(pinkSquare)
+  })
+
+  it('tells subscribers about the Turn Mark once it is recorded', () => {
+    const board = startedBoard()
+    const [pinkSquare] = indexesOf(board, 'pink')
+    const marking = board.openTurnMarking('pink')
+    const seen: (number | undefined)[] = []
+    board.subscribe(() => seen.push(marking.markedIndex))
+
+    marking.mark(pinkSquare)
+    marking.undo()
+
+    expect(seen).toEqual([undefined, pinkSquare, undefined])
+  })
+
+  it('refuses a square of another colour', () => {
+    const board = startedBoard()
+    const [blueSquare] = indexesOf(board, 'blue')
+    const marking = board.openTurnMarking('pink')
+
+    expect(marking.mark(blueSquare)).toBe(false)
+
+    expect(markedIndexes(board)).toEqual([])
+    expect(marking.markedIndex).toBeUndefined()
+  })
+
+  it('refuses a square of the Turn colour that is already marked', () => {
+    const board = startedBoard()
+    const [pinkSquare] = indexesOf(board, 'pink')
+    board.mark(pinkSquare)
+    const marking = board.openTurnMarking('pink')
+
+    expect(marking.mark(pinkSquare)).toBe(false)
+    expect(marking.markedIndex).toBeUndefined()
+  })
+
+  it('refuses a second Mark in the same Turn', () => {
+    const board = startedBoard()
+    const [first, second] = indexesOf(board, 'pink')
+    const marking = board.openTurnMarking('pink')
+    marking.mark(first)
+
+    expect(marking.mark(second)).toBe(false)
+
+    expect(markedIndexes(board)).toEqual([first])
+  })
+
+  it('undoes the Turn Mark and lets it be replaced while open', () => {
+    const board = startedBoard()
+    const [first, second] = indexesOf(board, 'pink')
+    const marking = board.openTurnMarking('pink')
+    marking.mark(first)
+
+    marking.undo()
+    expect(markedIndexes(board)).toEqual([])
+    expect(marking.markedIndex).toBeUndefined()
+
+    expect(marking.mark(second)).toBe(true)
+    expect(markedIndexes(board)).toEqual([second])
+  })
+
+  it('only undoes the Turn Mark, not earlier Marks', () => {
+    const board = startedBoard()
+    const [earlier, turnSquare] = indexesOf(board, 'pink')
+    board.mark(earlier)
+    const marking = board.openTurnMarking('pink')
+    marking.mark(turnSquare)
+
+    marking.undo()
+    marking.undo()
+
+    expect(markedIndexes(board)).toEqual([earlier])
+  })
+
+  it('allows no Mark and no undo once closed', () => {
+    const board = startedBoard()
+    const [first, second] = indexesOf(board, 'pink')
+    const marking = board.openTurnMarking('pink')
+    marking.mark(first)
+
+    marking.close()
+    marking.undo()
+
+    expect(marking.mark(second)).toBe(false)
+    expect(markedIndexes(board)).toEqual([first])
+  })
+
+  it('allows no Mark after closing even without one made', () => {
+    const board = startedBoard()
+    const [pinkSquare] = indexesOf(board, 'pink')
+    const marking = board.openTurnMarking('pink')
+
+    marking.close()
+
+    expect(marking.mark(pinkSquare)).toBe(false)
+    expect(markedIndexes(board)).toEqual([])
+  })
+
+  it('reports when no free square of the Turn colour is left', () => {
+    const board = startedBoard()
+    const pinkSquares = indexesOf(board, 'pink')
+    const [last, ...others] = pinkSquares
+    for (const index of others) board.mark(index)
+
+    const marking = board.openTurnMarking('pink')
+    expect(marking.hasFreeSquare).toBe(true)
+
+    board.mark(last)
+    expect(marking.hasFreeSquare).toBe(false)
+    expect(board.openTurnMarking('blue').hasFreeSquare).toBe(true)
+  })
+})

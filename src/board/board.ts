@@ -77,11 +77,54 @@ export class Board {
     this.save()
   }
 
+  openTurnMarking(colour: CategoryColour): TurnMarking {
+    return new TurnMarking(this, colour)
+  }
+
   private save(): void {
     if (this.stored === undefined) return
     const { colours, marks } = this.stored
     this.dependencies.storage.set(BOARD_KEY, JSON.stringify({ colours, marks: [...marks].sort((a, b) => a - b) }))
     for (const listener of this.listeners) listener(this)
+  }
+}
+
+export class TurnMarking {
+  private marked: number | undefined
+  private closed = false
+
+  constructor(
+    private readonly board: Board,
+    readonly colour: CategoryColour,
+  ) {}
+
+  get markedIndex(): number | undefined {
+    if (this.marked === undefined || !this.board.squares[this.marked]?.marked) return undefined
+    return this.marked
+  }
+
+  get hasFreeSquare(): boolean {
+    return this.board.squares.some((square) => square.colour === this.colour && !square.marked)
+  }
+
+  mark(index: number): boolean {
+    const square = this.board.squares[index]
+    if (this.closed || this.markedIndex !== undefined) return false
+    if (square === undefined || square.marked || square.colour !== this.colour) return false
+    this.marked = index
+    this.board.mark(index)
+    return true
+  }
+
+  undo(): void {
+    const index = this.markedIndex
+    if (this.closed || index === undefined) return
+    this.marked = undefined
+    this.board.unmark(index)
+  }
+
+  close(): void {
+    this.closed = true
   }
 }
 
