@@ -211,11 +211,13 @@ export class Game {
     this.prefetch()
   }
 
-  reshuffle(): void {
+  async reshuffle(): Promise<void> {
     const poolIds = this.poolIds()
     this.saveDrawOrder({ deck: poolIds, remaining: this.shuffled(poolIds) })
     this.prefetch()
-    if (this.currentTurn.phase === 'exhausted') this.update({ phase: 'idle' })
+    if (this.currentTurn.phase !== 'exhausted') return
+    this.currentTurn = { phase: 'idle' }
+    await this.nextSong()
   }
 
   importDeck(deckCsv: string, fileName: string): boolean {
