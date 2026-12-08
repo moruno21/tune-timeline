@@ -16,7 +16,8 @@
   import { createGame, type Turn } from './game/game'
   import { INCLUDED_DECKS } from './game/included-decks'
   import Equalizer from './Equalizer.svelte'
-  import type { GuessActions } from './GuessField.svelte'
+  import GuessField, { type GuessActions } from './GuessField.svelte'
+  import GuessList from './GuessList.svelte'
   import HomeScreen from './HomeScreen.svelte'
   import HostLobby from './HostLobby.svelte'
   import JoinScreen from './JoinScreen.svelte'
@@ -28,6 +29,7 @@
     type LinkedGuest,
     type LinkedHost,
     type LinkedPlayer,
+    type PlayerGuess,
   } from './linked/linked-game'
   import { forgetLinkedSession, rememberLinkedSession, resumeLinkedGame } from './linked/linked-resume'
   import type { LinkedTurn } from './linked/linked-turn'
@@ -73,6 +75,7 @@
   let linkedPlayers = $state<LinkedPlayer[]>([])
   let bingoCaller = $state<string>()
   let linkedConnected = $state(true)
+  let playerGuesses = $state<PlayerGuess[]>([])
   let stopFollowingPlayers: (() => void) | undefined
   let stopWatchingEnd: (() => void) | undefined
   let linkedTurn = $state<LinkedTurn>({ phase: 'waiting' })
@@ -127,6 +130,7 @@
     linkedPlayers = []
     bingoCaller = undefined
     linkedConnected = true
+    playerGuesses = []
     if (session === undefined) {
       stopFollowingPlayers = undefined
       return
@@ -136,6 +140,8 @@
       session.subscribeBingo((caller) => (bingoCaller = caller)),
       session.subscribeConnection((connected) => (linkedConnected = connected)),
       session.callBingos(board, Date.now),
+      session.subscribeGuesses((guesses) => (playerGuesses = guesses)),
+      session.shareGuess(board),
     ]
     stopFollowingPlayers = () => stops.forEach((stop) => stop())
   }
@@ -210,7 +216,15 @@
   function followTurn(session: LinkedGuest | undefined) {
     stopFollowingTurn?.()
     linkedTurn = { phase: 'waiting' }
-    stopFollowingTurn = session?.subscribeTurn((current) => (linkedTurn = current))
+    if (session === undefined) {
+      stopFollowingTurn = undefined
+      return
+    }
+    const stops = [
+      session.subscribeTurn((current) => (linkedTurn = current)),
+      session.followTurnMarking(board),
+    ]
+    stopFollowingTurn = () => stops.forEach((stop) => stop())
   }
 
   function syncTurnMarking(next: Turn) {
@@ -295,17 +309,22 @@
       <p class="pill">Partida {guest.joinCode}</p>
       {#if linkedTurn.phase === 'roulette'}
         <Roulette categories={CATEGORIES_BY_DIFFICULTY[linkedTurn.difficulty]} category={linkedTurn.category} />
+        <GuessField {guess} locked={guessLocked} {...guessActions} />
+        <GuessList guesses={playerGuesses} revealed={false} />
       {:else if linkedTurn.phase === 'snippet'}
         <p class="pill category" style:background="var(--sector-{categoryColour(linkedTurn.category.id)})">
           {linkedTurn.category.label}
         </p>
         <Equalizer active />
         <p class="status">Sonando en el móvil del anfitrión</p>
+        <GuessField {guess} locked={guessLocked} {...guessActions} />
+        <GuessList guesses={playerGuesses} revealed={false} />
       {:else if linkedTurn.phase === 'reveal'}
         <p class="pill category" style:background="var(--sector-{categoryColour(linkedTurn.category.id)})">
           {linkedTurn.category.label}
         </p>
         <SongCard card={linkedTurn.card} />
+        <GuessList guesses={playerGuesses} revealed />
       {:else}
         <p class="status">Esperando al anfitrión…</p>
         <PlayerList players={linkedPlayers} />
@@ -375,11 +394,17 @@
   {:else if turn.phase === 'spinning'}
     <section class="spinning">
       <Roulette categories={CATEGORIES_BY_DIFFICULTY[difficulty]} category={turn.category} />
+      {#if host !== undefined}
+        <GuessList guesses={playerGuesses} revealed={false} />
+      {/if}
     </section>
   {:else if turn.phase === 'countdown'}
     <section class="countdown">
       <p class="pill category" style:background="var(--sector-{categoryColour(turn.category.id)})">{turn.category.label}</p>
       <p class="status">Prepárate…</p>
+      {#if host !== undefined}
+        <GuessList guesses={playerGuesses} revealed={false} />
+      {/if}
     </section>
   {:else if turn.phase === 'playing'}
     <section class="playing">
@@ -395,11 +420,17 @@
         {/if}
         <button class="button primary" onclick={() => game.reveal()}>Ver carta</button>
       </div>
+      {#if host !== undefined}
+        <GuessList guesses={playerGuesses} revealed={false} />
+      {/if}
     </section>
   {:else}
     <section class="card">
       <p class="pill category" style:background="var(--sector-{categoryColour(turn.category.id)})">{turn.category.label}</p>
       <SongCard card={turn.card} />
+      {#if host !== undefined}
+        <GuessList guesses={playerGuesses} revealed />
+      {/if}
       {#if turnMarkingView !== undefined}
         <button
           class="button primary mark-turn"

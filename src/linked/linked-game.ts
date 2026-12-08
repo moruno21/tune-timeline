@@ -1,4 +1,5 @@
-import type { Board } from '../board/board'
+import type { Board, TurnMarking } from '../board/board'
+import { categoryColour } from '../game/categories'
 import type { RandomSource } from '../game/dependencies'
 import type { Game } from '../game/game'
 import type { LinkedGameStore } from './linked-game-store'
@@ -13,6 +14,8 @@ const GAMES_PATH = 'games'
 
 export type LinkedPlayer = { name: string; host: boolean }
 
+export type PlayerGuess = LinkedPlayer & { handedIn: boolean; text?: string }
+
 export type HostDependencies = { store: LinkedGameStore; random: RandomSource; now: () => number }
 
 export type JoinRequest = { store: LinkedGameStore; board: Board; joinCode: string; name: string }
@@ -26,7 +29,9 @@ export type RejoinedLinkedGame =
   | { role: 'host'; session: LinkedHost; started: boolean }
   | { role: 'guest'; session: LinkedGuest }
 
-type StoredPlayer = { name?: unknown; bingoCalledAt?: unknown }
+type StoredPlayer = { name?: unknown; bingoCalledAt?: unknown; guess?: unknown }
+
+type StoredGuess = { handedIn: true; text?: string }
 
 type StoredGame = {
   hostUid: string
@@ -126,7 +131,9 @@ abstract class LinkedPlayerSession {
   }
 
   subscribePlayers(listener: (players: LinkedPlayer[]) => void): () => void {
-    return this.store.subscribe(gamePath(this.joinCode), (game) => listener(isStoredGame(game) ? playersOf(game) : []))
+    return this.store.subscribe(gamePath(this.joinCode), (game) =>
+      listener(isStoredGame(game) ? playersOf(game).map(({ name, host }) => ({ name, host })) : []),
+    )
   }
 
   callBingos(board: Board, now: () => number): () => void {
@@ -153,6 +160,36 @@ abstract class LinkedPlayerSession {
 
   subscribeConnection(listener: (connected: boolean) => void): () => void {
     return this.store.subscribeConnection(listener)
+  }
+
+  shareGuess(board: Board): () => void {
+    const guessPath = `${this.ownPlayerPath}/guess`
+    let turn: LinkedTurn = { phase: 'waiting' }
+    let shared: string | undefined
+    let revealed: StoredGuess | undefined
+    const share = () => {
+      const current = storedGuessOf(board, turn)
+      const guess = turn.phase === 'reveal' ? (current ?? revealed ?? null) : current
+      revealed = turn.phase === 'reveal' ? (guess ?? undefined) : undefined
+      const serialized = JSON.stringify(guess)
+      if (serialized === shared) return
+      shared = serialized
+      this.store.write(guessPath, guess).catch(() => {
+        if (shared === serialized) shared = undefined
+      })
+    }
+    const stops = [
+      this.store.subscribe(turnPath(this.joinCode), (stored) => {
+        turn = linkedTurnOf(stored)
+        share()
+      }),
+      board.subscribe(share),
+    ]
+    return () => stops.forEach((stop) => stop())
+  }
+
+  subscribeGuesses(listener: (guesses: PlayerGuess[]) => void): () => void {
+    return this.store.subscribe(gamePath(this.joinCode), (game) => listener(isStoredGame(game) ? guessesOf(game) : []))
   }
 
   subscribeBingo(listener: (caller: string | undefined) => void): () => void {
@@ -199,11 +236,47 @@ export class LinkedGuest extends LinkedPlayerSession {
   subscribeTurn(listener: (turn: LinkedTurn) => void): () => void {
     return this.store.subscribe(turnPath(this.joinCode), (stored) => listener(linkedTurnOf(stored)))
   }
+
+  followTurnMarking(board: Board): () => void {
+    let marking: TurnMarking | undefined
+    const stopFollowing = this.subscribeTurn((turn) => {
+      if (turn.phase === 'reveal') {
+        marking ??= board.openTurnMarking(categoryColour(turn.category.id))
+        return
+      }
+      marking?.close()
+      marking = undefined
+    })
+    return () => {
+      stopFollowing()
+      marking?.close()
+    }
+  }
 }
 
-function playersOf({ hostUid, players = {} }: StoredGame): LinkedPlayer[] {
+function storedGuessOf({ guess }: Board, turn: LinkedTurn): StoredGuess | null {
+  if (turn.phase === 'waiting' || guess.status === 'draft') return null
+  if (turn.phase === 'reveal') return { handedIn: true, text: guess.text }
+  return guess.status === 'handedIn' ? { handedIn: true } : null
+}
+
+function guessesOf(game: StoredGame): PlayerGuess[] {
+  return playersOf(game).map(({ uid, ...player }) => {
+    const guess = game.players?.[uid]?.guess
+    if (!isStoredGuess(guess)) return { ...player, handedIn: false }
+    return typeof guess.text === 'string' ? { ...player, handedIn: true, text: guess.text } : { ...player, handedIn: true }
+  })
+}
+
+function isStoredGuess(value: unknown): value is StoredGuess {
+  return typeof value === 'object' && value !== null && (value as StoredGuess).handedIn === true
+}
+
+function playersOf({ hostUid, players = {} }: StoredGame): (LinkedPlayer & { uid: string })[] {
   return Object.entries(players)
-    .flatMap(([uid, { name }]) => (typeof name === 'string' && name !== '' ? [{ name, host: uid === hostUid }] : []))
+    .flatMap(([uid, { name }]) =>
+      typeof name === 'string' && name !== '' ? [{ uid, name, host: uid === hostUid }] : [],
+    )
     .sort((first, second) => Number(second.host) - Number(first.host))
 }
 
