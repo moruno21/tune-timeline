@@ -3,9 +3,17 @@
 
   let {
     squares,
+    bingoLines,
     ontoggle,
     onclose,
-  }: { squares: Square[]; ontoggle: (index: number) => void; onclose: () => void } = $props()
+  }: {
+    squares: Square[]
+    bingoLines: number[][]
+    ontoggle: (index: number) => void
+    onclose: () => void
+  } = $props()
+
+  const bingoSquares = $derived(new Set(bingoLines.flat()))
 </script>
 
 <section class="board">
@@ -16,8 +24,9 @@
         <button
           class="square"
           class:marked={square.marked}
+          class:bingo={bingoSquares.has(index)}
           style:background="var(--sector-{square.colour})"
-          aria-label="Casilla {index + 1}"
+          aria-label={bingoSquares.has(index) ? `Casilla ${index + 1}, bingo` : `Casilla ${index + 1}`}
           aria-pressed={square.marked}
           onclick={() => ontoggle(index)}
         ></button>
@@ -64,6 +73,12 @@
     box-shadow: inset 0 -4px 0 rgb(18 8 46 / 0.2);
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
+  }
+
+  .square.bingo {
+    z-index: 1;
+    outline: 4px solid var(--ink);
+    outline-offset: 2px;
   }
 
   .square:focus-visible {
