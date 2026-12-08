@@ -135,8 +135,8 @@
       <button class="button primary next" onclick={startTurn}>Siguiente canción</button>
     </section>
   {/if}
-  {#if turn.phase === 'playing' || turn.phase === 'revealed' || turn.phase === 'exhausted' || turn.phase === 'offline'}
-    <LeaveGame confirm={turn.phase === 'playing' || turn.phase === 'revealed'} onleave={() => game.leave()} />
+  {#if turn.phase !== 'idle'}
+    <LeaveGame confirm={turn.phase !== 'exhausted' && turn.phase !== 'offline'} onleave={() => game.leave()} />
   {/if}
   <audio bind:this={audio} preload="auto" onended={() => game.snippetEnded()}></audio>
 </main>
