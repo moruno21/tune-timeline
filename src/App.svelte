@@ -2,6 +2,7 @@
   import { onDestroy } from 'svelte'
   import { createBoard, type Square } from './board/board'
   import BoardScreen from './BoardScreen.svelte'
+  import BoardSheet from './BoardSheet.svelte'
   import { fetchTransport, localStorageStorage, mathRandom, realClock } from './browser-dependencies'
   import { CATEGORIES_BY_DIFFICULTY, categoryColour, type Difficulty } from './game/categories'
   import { createGame, type Turn } from './game/game'
@@ -157,6 +158,9 @@
   {/if}
   {#if turn.phase !== 'idle'}
     <LeaveGame confirm={turn.phase !== 'exhausted' && turn.phase !== 'offline'} onleave={() => game.leave()} />
+    {#if boardSquares.length > 0}
+      <BoardSheet squares={boardSquares} onunmark={(index) => board.unmark(index)} />
+    {/if}
   {/if}
   <audio bind:this={audio} preload="auto" onended={() => game.snippetEnded()}></audio>
 </main>
