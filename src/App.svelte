@@ -6,6 +6,7 @@
   import { INCLUDED_DECKS } from './game/included-decks'
   import Equalizer from './Equalizer.svelte'
   import HomeScreen from './HomeScreen.svelte'
+  import LeaveGame from './LeaveGame.svelte'
   import { hideSongFromSystem } from './no-spoilers'
   import Roulette from './Roulette.svelte'
   import SettingsScreen from './SettingsScreen.svelte'
@@ -40,7 +41,7 @@
   function syncAudio(next: Turn) {
     if (next.phase !== 'playing') {
       startedTake = undefined
-      if (next.phase === 'revealed') audio.pause()
+      if (next.phase === 'revealed' || next.phase === 'idle') audio?.pause()
       return
     }
     if (next.playback === 'paused') {
@@ -133,6 +134,9 @@
       <SongCard card={turn.card} />
       <button class="button primary next" onclick={startTurn}>Siguiente canción</button>
     </section>
+  {/if}
+  {#if turn.phase === 'playing' || turn.phase === 'revealed' || turn.phase === 'exhausted' || turn.phase === 'offline'}
+    <LeaveGame confirm={turn.phase === 'playing' || turn.phase === 'revealed'} onleave={() => game.leave()} />
   {/if}
   <audio bind:this={audio} preload="auto" onended={() => game.snippetEnded()}></audio>
 </main>
