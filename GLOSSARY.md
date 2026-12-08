@@ -68,8 +68,12 @@ _Avoid_: Side, level
 A player's bingo grid on their own phone: 5×5 squares painted with the Category colours, five of each, with at most two squares of the same colour in any row, column or diagonal. It belongs to the device, not to a Game, and lasts until the player starts a new one.
 _Avoid_: Card, scorecard, tablero
 
+**Guess**:
+What a player writes on their own phone for the Turn's Category before the Reveal; once handed in it cannot be changed, and the other players judge it aloud against the Card, accepting or rejecting it.
+_Avoid_: Answer, response, respuesta
+
 **Mark**:
-A crossed square on a Board, made by a player who guessed the Turn's Category right; it can be removed again.
+A crossed square on a Board, earned by one accepted Guess and remembering it; it can be removed again, losing its Guess.
 _Avoid_: Cross, tick, point
 
 **Bingo**:
