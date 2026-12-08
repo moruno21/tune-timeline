@@ -20,6 +20,14 @@ _Avoid_: Default Deck, built-in list
 The decades players allow in a game; only Songs released in an allowed decade are drawn from the selected Decks.
 _Avoid_: Era, period
 
+**Partida**:
+One session of play, from starting it on the home screen until players leave it to return there; it plays with the Difficulty, Decks and Decade filter chosen before it started, which cannot change while it lasts. A Song drawn in one Partida is not drawn again in the next until the Decks are reshuffled.
+_Avoid_: Game, session, round, match
+
+**Turn**:
+One Song's passage through a Partida: the Roulette, the Snippet and the Reveal. A Song only counts as drawn once its Card has been revealed.
+_Avoid_: Round, play
+
 **Snippet**:
 The short audio excerpt of a Song (usually 30 seconds) that plays during a turn.
 _Avoid_: Preview, fragment, clip
