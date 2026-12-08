@@ -371,6 +371,44 @@ async function drawTitles(game: Game, clock: FakeClock, count: number): Promise<
   return titles
 }
 
+describe('Linking', () => {
+  it('is not linked on first launch', () => {
+    const { game } = setup()
+
+    expect(game.linked).toBe(false)
+  })
+
+  it('is linked once "Conectada" is chosen before the Game starts, also after a reload', () => {
+    const firstSession = setup()
+    firstSession.game.setLinked(true)
+
+    const { game } = setup(fixedRandom(0), firstSession.storage)
+
+    expect(firstSession.game.linked).toBe(true)
+    expect(game.linked).toBe(true)
+  })
+
+  it('cannot change while the Game lasts', async () => {
+    const { game, clock } = setup()
+    game.setLinked(true)
+    await startPlaying(game, clock)
+
+    game.setLinked(false)
+
+    expect(game.linked).toBe(true)
+  })
+
+  it('can change again once the Game is left', async () => {
+    const { game, clock } = setup()
+    await startPlaying(game, clock)
+    game.leave()
+
+    game.setLinked(true)
+
+    expect(game.linked).toBe(true)
+  })
+})
+
 describe('Draw order', () => {
   it('draws every Song of the Deck exactly once', async () => {
     const { game, clock } = setupSmallDeck()

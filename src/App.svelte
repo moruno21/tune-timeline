@@ -4,17 +4,35 @@
   import { createBoard, type Guess, type Square, type TurnMarking } from './board/board'
   import BoardScreen from './BoardScreen.svelte'
   import BoardSheet from './BoardSheet.svelte'
-  import { fetchTransport, localStorageStorage, mathRandom, realClock } from './browser-dependencies'
+  import {
+    connectLinkedGameStore,
+    fetchTransport,
+    localStorageStorage,
+    mathRandom,
+    realClock,
+  } from './browser-dependencies'
   import { CATEGORIES_BY_DIFFICULTY, categoryColour, type Difficulty } from './game/categories'
   import { createGame, type Turn } from './game/game'
   import { INCLUDED_DECKS } from './game/included-decks'
   import Equalizer from './Equalizer.svelte'
   import type { GuessActions } from './GuessField.svelte'
   import HomeScreen from './HomeScreen.svelte'
+  import HostLobby from './HostLobby.svelte'
+  import JoinScreen from './JoinScreen.svelte'
   import LeaveGame from './LeaveGame.svelte'
+  import {
+    hostIfLinked,
+    joinCodeFromUrl,
+    joinLinkedGame,
+    type LinkedGuest,
+    type LinkedHost,
+    type LinkedPlayer,
+  } from './linked/linked-game'
+  import PlayerList from './PlayerList.svelte'
   import { hideSongFromSystem } from './no-spoilers'
   import Roulette from './Roulette.svelte'
   import SettingsScreen from './SettingsScreen.svelte'
+  import ShowJoinCode from './ShowJoinCode.svelte'
   import SongCard from './SongCard.svelte'
 
   const SILENT_SOURCE = `${import.meta.env.BASE_URL}silent.wav`
@@ -43,6 +61,16 @@
   let allowedSongCount = $state(game.allowedSongCount)
   let decks = $state(game.decks)
   let decades = $state(game.decades)
+  let linked = $state(game.linked)
+  let host = $state<LinkedHost>()
+  let hostStarted = $state(false)
+  let startingGame = false
+  let hostingFailed = $state(false)
+  let guest = $state<LinkedGuest>()
+  let linkedPlayers = $state<LinkedPlayer[]>([])
+  let stopFollowingPlayers: (() => void) | undefined
+  const sharedJoinCode = takeJoinCodeFromUrl()
+  let joinOpen = $state(sharedJoinCode !== undefined)
   let startedTake: { snippetUrl: string; take: number } | undefined
   let turnMarking: TurnMarking | undefined
   let turnMarkingView = $state<{ markedIndex: number | undefined; hasFreeSquare: boolean } | undefined>()
@@ -66,6 +94,62 @@
     }),
   )
   onDestroy(onNewBingo(board, () => bingoCelebrations++))
+  onDestroy(() => stopFollowingPlayers?.())
+
+  function takeJoinCodeFromUrl(): string | undefined {
+    const joinCode = joinCodeFromUrl(location.href)
+    if (joinCode !== undefined) history.replaceState(history.state, '', import.meta.env.BASE_URL)
+    return joinCode
+  }
+
+  function followPlayers(session: LinkedHost | LinkedGuest | undefined) {
+    stopFollowingPlayers?.()
+    stopFollowingPlayers = session?.subscribePlayers((players) => (linkedPlayers = players))
+    linkedPlayers = []
+  }
+
+  async function startGame() {
+    if (startingGame) return
+    startingGame = true
+    hostingFailed = false
+    unlockAudio()
+    try {
+      const linkedHost = await hostIfLinked({ game, connect: connectLinkedGameStore, random: mathRandom })
+      if (linkedHost === undefined) {
+        void game.nextSong()
+        return
+      }
+      host = linkedHost
+      hostStarted = false
+      followPlayers(linkedHost)
+    } catch {
+      hostingFailed = true
+    } finally {
+      startingGame = false
+    }
+  }
+
+  function startHostedGame() {
+    hostStarted = true
+    startTurn()
+  }
+
+  function leaveGame() {
+    game.leave()
+    host = undefined
+    followPlayers(undefined)
+  }
+
+  function joinedAsGuest(joined: LinkedGuest) {
+    guest = joined
+    joinOpen = false
+    followPlayers(joined)
+  }
+
+  function leaveAsGuest() {
+    guest = undefined
+    followPlayers(undefined)
+  }
 
   function syncTurnMarking(next: Turn) {
     if (next.phase === 'revealed') {
@@ -115,6 +199,7 @@
     allowedSongCount = game.allowedSongCount
     decks = game.decks
     decades = game.decades
+    linked = game.linked
     settingsOpen = false
   }
 
@@ -142,7 +227,25 @@
 </script>
 
 <main>
-  {#if turn.phase === 'idle' && settingsOpen}
+  {#if guest !== undefined}
+    <button class="link leave-guest" onclick={leaveAsGuest}>← Salir</button>
+    <section class="guest">
+      <p class="pill">Partida {guest.joinCode}</p>
+      <p class="status">Esperando al anfitrión…</p>
+      <PlayerList players={linkedPlayers} />
+    </section>
+  {:else if joinOpen}
+    <JoinScreen
+      initialJoinCode={sharedJoinCode ?? ''}
+      join={(joinCode, name) => joinLinkedGame({ store: connectLinkedGameStore(), board, joinCode, name })}
+      oncreateboard={() => board.startNew()}
+      onjoined={joinedAsGuest}
+      onclose={() => (joinOpen = false)}
+    />
+  {:else if host !== undefined && !hostStarted}
+    <button class="link leave-guest" onclick={leaveGame}>← Salir</button>
+    <HostLobby {host} players={linkedPlayers} onstart={startHostedGame} />
+  {:else if turn.phase === 'idle' && settingsOpen}
     <SettingsScreen {game} onclose={closeSettings} />
   {:else if turn.phase === 'idle' && boardOpen}
     <BoardScreen
@@ -162,10 +265,15 @@
       {decks}
       {decades}
       {allowedSongCount}
-      onstart={startTurn}
+      {linked}
+      onstart={startGame}
       onopensettings={() => (settingsOpen = true)}
       onopenboard={openBoard}
+      onjoin={() => (joinOpen = true)}
     />
+    {#if hostingFailed}
+      <p class="notice" role="alert">No se pudo crear la partida conectada. Inténtalo de nuevo.</p>
+    {/if}
   {:else if turn.phase === 'exhausted'}
     <section class="exhausted">
       <p class="status">¡Se acabaron los temazos!</p>
@@ -219,7 +327,10 @@
     </section>
   {/if}
   {#if turn.phase !== 'idle'}
-    <LeaveGame confirm={turn.phase !== 'exhausted' && turn.phase !== 'offline'} onleave={() => game.leave()} />
+    <LeaveGame confirm={turn.phase !== 'exhausted' && turn.phase !== 'offline'} onleave={leaveGame} />
+    {#if host !== undefined}
+      <ShowJoinCode joinCode={host.joinCode} players={linkedPlayers} />
+    {/if}
     {#if boardSquares.length > 0}
       <BoardSheet
         bind:this={boardSheet}
@@ -242,3 +353,20 @@
   {/if}
   <audio bind:this={audio} preload="auto" onended={() => game.snippetEnded()}></audio>
 </main>
+
+<style>
+  .leave-guest {
+    position: absolute;
+    top: calc(env(safe-area-inset-top) + 16px);
+    left: max(8px, env(safe-area-inset-left));
+    text-decoration: none;
+  }
+
+  .guest {
+    display: grid;
+    gap: 24px;
+    justify-items: center;
+    width: min(100%, 420px);
+    text-align: center;
+  }
+</style>

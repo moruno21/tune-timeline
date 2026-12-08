@@ -22,6 +22,7 @@
   let rejectedRows = $state(untrack(() => game.rejectedRows))
   let silentSongs = $state(untrack(() => game.silentSongs))
   let difficulty = $state<Difficulty>(untrack(() => game.difficulty))
+  let linked = $state(untrack(() => game.linked))
   let decks = $state(untrack(() => game.decks))
   let decades = $state(untrack(() => game.decades))
   let allowedSongCount = $state(untrack(() => game.allowedSongCount))
@@ -30,6 +31,11 @@
   function chooseDifficulty(chosen: Difficulty) {
     game.setDifficulty(chosen)
     difficulty = game.difficulty
+  }
+
+  function chooseLinked(chosen: boolean) {
+    game.setLinked(chosen)
+    linked = game.linked
   }
 
   function refreshDecks() {
@@ -97,6 +103,13 @@
           {option.label}
         </button>
       {/each}
+    </div>
+  </section>
+  <section class="group">
+    <h2>Modo</h2>
+    <div class="segmented" role="group" aria-label="Modo">
+      <button class="segment" aria-pressed={!linked} onclick={() => chooseLinked(false)}>Un móvil</button>
+      <button class="segment" aria-pressed={linked} onclick={() => chooseLinked(true)}>Conectada</button>
     </div>
   </section>
   <section class="group">
