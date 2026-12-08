@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
   import { fetchTransport, localStorageStorage, mathRandom, realClock } from './browser-dependencies'
-  import { CATEGORIES_BY_DIFFICULTY, type Difficulty } from './game/categories'
+  import { CATEGORIES_BY_DIFFICULTY, categoryColour, type Difficulty } from './game/categories'
   import { createGame, type Turn } from './game/game'
   import { INCLUDED_DECKS } from './game/included-decks'
   import Equalizer from './Equalizer.svelte'
@@ -109,12 +109,12 @@
     </section>
   {:else if turn.phase === 'countdown'}
     <section class="countdown">
-      <p class="pill category">{turn.category.label}</p>
+      <p class="pill category" style:background="var(--sector-{categoryColour(turn.category.id)})">{turn.category.label}</p>
       <p class="status">Prepárate…</p>
     </section>
   {:else if turn.phase === 'playing'}
     <section class="playing">
-      <p class="pill category">{turn.category.label}</p>
+      <p class="pill category" style:background="var(--sector-{categoryColour(turn.category.id)})">{turn.category.label}</p>
       <Equalizer active={turn.playback === 'running'} />
       <p class="status">{turn.playback === 'ended' ? 'Fin del fragmento' : turn.playback === 'paused' ? 'En pausa' : 'Sonando'}</p>
       <div class="controls">
@@ -129,7 +129,7 @@
     </section>
   {:else}
     <section class="card">
-      <p class="pill category">{turn.category.label}</p>
+      <p class="pill category" style:background="var(--sector-{categoryColour(turn.category.id)})">{turn.category.label}</p>
       <SongCard card={turn.card} />
       <button class="button primary next" onclick={startTurn}>Siguiente canción</button>
     </section>

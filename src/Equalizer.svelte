@@ -2,12 +2,12 @@
   let { active }: { active: boolean } = $props()
 
   const BAR_COLOURS = [
-    'var(--sector-red)',
+    'var(--sector-pink)',
     'var(--sector-blue)',
     'var(--sector-yellow)',
     'var(--sector-green)',
     'var(--sector-purple)',
-    'var(--sector-red)',
+    'var(--sector-pink)',
     'var(--sector-blue)',
   ]
 </script>
