@@ -36,12 +36,14 @@ export function createBoard(dependencies: BoardDependencies): Board {
 
 export class Board {
   private stored: StoredBoard | undefined
-  private pendingGuess: Guess = EMPTY_DRAFT
+  private pendingGuess: Guess
   private openMarking: TurnMarking | undefined
   private readonly listeners = new Set<(board: Board) => void>()
 
   constructor(private readonly dependencies: BoardDependencies) {
-    this.stored = parseStoredBoard(dependencies.storage.get(BOARD_KEY))
+    const record = parseStoredRecord(dependencies.storage.get(BOARD_KEY))
+    this.stored = record?.board
+    this.pendingGuess = record?.guess ?? EMPTY_DRAFT
   }
 
   get exists(): boolean {
@@ -78,27 +80,27 @@ export class Board {
   writeGuess(text: string): void {
     if (this.pendingGuess.status !== 'draft' || this.writingGuessLocked) return
     this.pendingGuess = { status: 'draft', text }
-    this.notify()
+    this.save()
   }
 
   handInGuess(): boolean {
     const text = this.pendingGuess.text.trim()
     if (this.pendingGuess.status !== 'draft' || this.writingGuessLocked || text === '') return false
     this.pendingGuess = { status: 'handedIn', text }
-    this.notify()
+    this.save()
     return true
   }
 
   acceptGuess(): void {
     if (this.pendingGuess.status !== 'handedIn') return
     this.pendingGuess = { status: 'accepted', text: this.pendingGuess.text }
-    this.notify()
+    this.save()
   }
 
   rejectGuess(): void {
     if (this.pendingGuess.status !== 'handedIn') return
     this.pendingGuess = EMPTY_DRAFT
-    this.notify()
+    this.save()
   }
 
   subscribe(listener: (board: Board) => void): () => void {
@@ -150,7 +152,7 @@ export class Board {
     if (this.openMarking !== marking) return
     this.openMarking = undefined
     if (this.pendingGuess.status === 'handedIn') this.pendingGuess = EMPTY_DRAFT
-    this.notify()
+    this.save()
   }
 
   private placeMark(index: number, guess: string | undefined): boolean {
@@ -160,9 +162,11 @@ export class Board {
   }
 
   private save(): void {
-    if (this.stored === undefined) return
-    const { colours, marks } = this.stored
-    this.dependencies.storage.set(BOARD_KEY, JSON.stringify({ colours, marks: [...marks.keys()].sort((a, b) => a - b) }))
+    if (this.stored !== undefined) {
+      const marks = [...this.stored.marks].sort(([a], [b]) => a - b).map(([index, guess]) => ({ index, guess }))
+      const record = { colours: this.stored.colours, marks, guess: this.pendingGuess }
+      this.dependencies.storage.set(BOARD_KEY, JSON.stringify(record))
+    }
     this.notify()
   }
 
@@ -248,7 +252,7 @@ function shuffled<T>(items: readonly T[], random: RandomSource): T[] {
   return result
 }
 
-function parseStoredBoard(stored: string | null): StoredBoard | undefined {
+function parseStoredRecord(stored: string | null): { board: StoredBoard; guess: Guess } | undefined {
   if (stored === null) return undefined
   try {
     const parsed: unknown = JSON.parse(stored)
@@ -256,11 +260,28 @@ function parseStoredBoard(stored: string | null): StoredBoard | undefined {
     const { colours } = parsed
     if (!Array.isArray(colours) || colours.length !== SQUARE_COUNT) return undefined
     if (!colours.every((colour) => COLOURS.includes(colour))) return undefined
-    const marks = 'marks' in parsed && Array.isArray(parsed.marks) ? parsed.marks.filter(isSquareIndex) : []
-    return { colours, marks: new Map(marks.map((index) => [index, undefined])) }
+    const marks = 'marks' in parsed && Array.isArray(parsed.marks) ? parsed.marks.flatMap(parseStoredMark) : []
+    const guess = 'guess' in parsed ? parseStoredGuess(parsed.guess) : EMPTY_DRAFT
+    return { board: { colours, marks: new Map(marks) }, guess }
   } catch {
     return undefined
   }
+}
+
+function parseStoredMark(stored: unknown): [number, string | undefined][] {
+  if (isSquareIndex(stored)) return [[stored, undefined]]
+  if (typeof stored !== 'object' || stored === null || !('index' in stored) || !isSquareIndex(stored.index)) return []
+  const guess = 'guess' in stored && typeof stored.guess === 'string' ? stored.guess : undefined
+  return [[stored.index, guess]]
+}
+
+function parseStoredGuess(stored: unknown): Guess {
+  if (typeof stored !== 'object' || stored === null || !('status' in stored) || !('text' in stored)) return EMPTY_DRAFT
+  const { status, text } = stored
+  if (typeof text !== 'string') return EMPTY_DRAFT
+  if (status === 'draft') return { status, text }
+  if ((status === 'handedIn' || status === 'accepted') && text.trim() !== '') return { status, text }
+  return EMPTY_DRAFT
 }
 
 function isSquareIndex(value: unknown): value is number {

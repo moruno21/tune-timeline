@@ -394,14 +394,17 @@ describe('Turn marking', () => {
     expect(board.guess).toEqual<Guess>({ status: 'draft', text: 'Queen' })
   })
 
-  it('discards an unjudged Guess when Turn marking closes', () => {
-    const board = startedBoard()
+  it('discards an unjudged Guess when Turn marking closes, also after a reload', () => {
+    const storage = new InMemoryStorage()
+    const board = createBoard({ storage, random: seededRandom(1) })
+    board.startNew()
     board.writeGuess('Queen')
     const marking = board.openTurnMarking('pink')
 
     marking.close()
 
     expect(board.guess).toEqual<Guess>({ status: 'draft', text: '' })
+    expect(createBoard({ storage, random: seededRandom(1) }).guess).toEqual<Guess>({ status: 'draft', text: '' })
   })
 
   it('keeps an accepted Guess without a Mark when Turn marking closes', () => {
@@ -743,5 +746,88 @@ describe('Guess', () => {
       { status: 'handedIn', text: 'Q' },
       { status: 'draft', text: '' },
     ])
+  })
+})
+
+describe('Reloading Guesses', () => {
+  function startedBoard(storage: InMemoryStorage) {
+    const board = createBoard({ storage, random: seededRandom(1) })
+    board.startNew()
+    return board
+  }
+
+  function reopen(storage: InMemoryStorage) {
+    return createBoard({ storage, random: seededRandom(2) })
+  }
+
+  it('reads back the draft', () => {
+    const storage = new InMemoryStorage()
+    startedBoard(storage).writeGuess('Queen 19')
+
+    expect(reopen(storage).guess).toEqual({ status: 'draft', text: 'Queen 19' })
+  })
+
+  it('reads back a handed-in Guess, still locked', () => {
+    const storage = new InMemoryStorage()
+    const board = startedBoard(storage)
+    board.writeGuess('Queen')
+    board.handInGuess()
+
+    const reopened = reopen(storage)
+    reopened.writeGuess('ABBA')
+
+    expect(reopened.guess).toEqual({ status: 'handedIn', text: 'Queen' })
+  })
+
+  it('reads back an accepted Guess, which still earns one Mark', () => {
+    const storage = new InMemoryStorage()
+    const board = startedBoard(storage)
+    board.writeGuess('1975')
+    board.handInGuess()
+    board.acceptGuess()
+
+    const reopened = reopen(storage)
+    expect(reopened.guess).toEqual({ status: 'accepted', text: '1975' })
+    reopened.mark(6)
+
+    expect(reopened.squares[6]).toEqual({ colour: board.squares[6].colour, marked: true, guess: '1975' })
+  })
+
+  it('reads back each Mark with its Guess', () => {
+    const storage = new InMemoryStorage()
+    const board = startedBoard(storage)
+    markWithGuess(board, 18, 'ABBA')
+    markWithGuess(board, 2, 'Bohemian Rhapsody')
+
+    const reopened = reopen(storage)
+
+    expect(reopened.squares[2].guess).toBe('Bohemian Rhapsody')
+    expect(reopened.squares[18].guess).toBe('ABBA')
+    expect(reopened.squares).toEqual(board.squares)
+  })
+
+  it('loads a Board stored without Guesses with its colours and Marks', () => {
+    const storage = new InMemoryStorage()
+    const colours: CategoryColour[] = Array.from({ length: 25 }, (_, index) => COLOURS[index % 5])
+    storage.set('temazo.board', JSON.stringify({ colours, marks: [0, 12] }))
+
+    const board = reopen(storage)
+
+    expect(board.squares.map((square) => square.colour)).toEqual(colours)
+    expect(board.squares[0]).toEqual({ colour: 'pink', marked: true })
+    expect(board.squares[12]).toEqual({ colour: 'yellow', marked: true })
+    expect(board.squares.filter((square) => square.marked)).toHaveLength(2)
+    expect(board.guess).toEqual({ status: 'draft', text: '' })
+  })
+
+  it('clears the pending Guess for good when a new Board is started', () => {
+    const storage = new InMemoryStorage()
+    const board = startedBoard(storage)
+    board.writeGuess('Queen')
+    board.handInGuess()
+
+    board.startNew()
+
+    expect(reopen(storage).guess).toEqual({ status: 'draft', text: '' })
   })
 })
