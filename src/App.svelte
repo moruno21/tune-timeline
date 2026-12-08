@@ -196,18 +196,24 @@
   function followTurn(session: LinkedGuest | undefined) {
     stopFollowingTurn?.()
     linkedTurn = { phase: 'waiting' }
+    turnMarking = undefined
+    readTurnMarking()
     if (session === undefined) {
       stopFollowingTurn = undefined
       return
     }
     const stops = [
       session.subscribeTurn((current) => (linkedTurn = current)),
-      session.followTurnMarking(board),
+      session.followTurnMarking(board, (marking) => {
+        turnMarking = marking
+        readTurnMarking()
+      }),
     ]
     stopFollowingTurn = () => stops.forEach((stop) => stop())
   }
 
   function syncTurnMarking(next: Turn) {
+    if (guest !== undefined) return
     if (next.phase === 'revealed') {
       if (turnMarking === undefined && board.exists) turnMarking = board.openTurnMarking(categoryColour(next.category.id))
     } else {
@@ -304,7 +310,15 @@
           {linkedTurn.category.label}
         </p>
         <SongCard card={linkedTurn.card} />
+        <GuessField {guess} locked={guessLocked} {...guessActions} />
         <GuessList guesses={playerGuesses} revealed />
+        {#if turnMarkingView !== undefined}
+          <button
+            class="button primary mark-turn"
+            style:background="var(--sector-{categoryColour(linkedTurn.category.id)})"
+            onclick={() => boardSheet?.openForTurn()}>Marcar en mi cartón</button
+          >
+        {/if}
       {:else}
         <p class="status">Esperando al anfitrión…</p>
         <PlayerList players={linkedPlayers} />
@@ -422,6 +436,8 @@
     {#if host !== undefined}
       <ShowJoinCode joinCode={host.joinCode} players={linkedPlayers} />
     {/if}
+  {/if}
+  {#if turn.phase !== 'idle' || guest !== undefined}
     {#if boardSquares.length > 0}
       <BoardSheet
         bind:this={boardSheet}

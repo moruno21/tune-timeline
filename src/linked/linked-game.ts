@@ -14,7 +14,9 @@ const GAMES_PATH = 'games'
 
 export type LinkedPlayer = { name: string; host: boolean }
 
-export type PlayerGuess = LinkedPlayer & { handedIn: boolean; text?: string }
+export type Verdict = 'accepted' | 'rejected'
+
+export type PlayerGuess = LinkedPlayer & { handedIn: boolean; text?: string; verdict?: Verdict }
 
 export type HostDependencies = { store: LinkedGameStore; random: RandomSource; now: () => number }
 
@@ -27,7 +29,7 @@ export type JoinResult =
 
 type StoredPlayer = { name?: unknown; bingoCalledAt?: unknown; guess?: unknown }
 
-type StoredGuess = { handedIn: true; text?: string }
+type StoredGuess = { handedIn: true; text?: string; verdict?: Verdict }
 
 type StoredGame = { hostUid: string; createdAt?: unknown; ended?: unknown; players?: Record<string, StoredPlayer> }
 
@@ -136,8 +138,7 @@ abstract class LinkedPlayerSession {
     let shared: string | undefined
     let revealed: StoredGuess | undefined
     const share = () => {
-      const current = storedGuessOf(board, turn)
-      const guess = turn.phase === 'reveal' ? (current ?? revealed ?? null) : current
+      const guess = turn.phase === 'reveal' ? revealedGuessOf(board, revealed) : storedGuessOf(board, turn)
       revealed = turn.phase === 'reveal' ? (guess ?? undefined) : undefined
       const serialized = JSON.stringify(guess)
       if (serialized === shared) return
@@ -205,15 +206,19 @@ export class LinkedGuest extends LinkedPlayerSession {
     return this.store.subscribe(turnPath(this.joinCode), (stored) => listener(linkedTurnOf(stored)))
   }
 
-  followTurnMarking(board: Board): () => void {
+  followTurnMarking(board: Board, listener: (marking: TurnMarking | undefined) => void = () => {}): () => void {
     let marking: TurnMarking | undefined
     const stopFollowing = this.subscribeTurn((turn) => {
       if (turn.phase === 'reveal') {
-        marking ??= board.openTurnMarking(categoryColour(turn.category.id))
+        if (marking !== undefined) return
+        marking = board.openTurnMarking(categoryColour(turn.category.id))
+        listener(marking)
         return
       }
-      marking?.close()
+      if (marking === undefined) return
+      marking.close()
       marking = undefined
+      listener(undefined)
     })
     return () => {
       stopFollowing()
@@ -223,17 +228,30 @@ export class LinkedGuest extends LinkedPlayerSession {
 }
 
 function storedGuessOf({ guess }: Board, turn: LinkedTurn): StoredGuess | null {
-  if (turn.phase === 'waiting' || guess.status === 'draft') return null
-  if (turn.phase === 'reveal') return { handedIn: true, text: guess.text }
-  return guess.status === 'handedIn' ? { handedIn: true } : null
+  if (turn.phase === 'waiting' || guess.status !== 'handedIn') return null
+  return { handedIn: true }
+}
+
+function revealedGuessOf({ guess }: Board, previous: StoredGuess | undefined): StoredGuess | null {
+  if (guess.status === 'handedIn') return { handedIn: true, text: guess.text }
+  if (guess.status === 'accepted') return { handedIn: true, text: guess.text, verdict: 'accepted' }
+  if (previous === undefined || previous.verdict === 'accepted') return previous ?? null
+  return { ...previous, verdict: 'rejected' }
 }
 
 function guessesOf(game: StoredGame): PlayerGuess[] {
   return playersOf(game).map(({ uid, ...player }) => {
     const guess = game.players?.[uid]?.guess
     if (!isStoredGuess(guess)) return { ...player, handedIn: false }
-    return typeof guess.text === 'string' ? { ...player, handedIn: true, text: guess.text } : { ...player, handedIn: true }
+    if (typeof guess.text !== 'string') return { ...player, handedIn: true }
+    return isVerdict(guess.verdict)
+      ? { ...player, handedIn: true, text: guess.text, verdict: guess.verdict }
+      : { ...player, handedIn: true, text: guess.text }
   })
+}
+
+function isVerdict(value: unknown): value is Verdict {
+  return value === 'accepted' || value === 'rejected'
 }
 
 function isStoredGuess(value: unknown): value is StoredGuess {

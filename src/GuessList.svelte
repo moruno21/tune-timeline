@@ -10,7 +10,14 @@
       <li>
         <span class="name">{guess.name}</span>
         {#if revealed}
-          <span class="text" class:missing={!guess.handedIn}>{guess.text ?? (guess.handedIn ? '…' : 'Sin respuesta')}</span>
+          <span class="answer">
+            <span class="text" class:missing={!guess.handedIn}>{guess.text ?? (guess.handedIn ? '…' : 'Sin respuesta')}</span>
+            {#if guess.verdict === 'accepted'}
+              <span class="verdict accepted" aria-label="Aceptada">✓</span>
+            {:else if guess.verdict === 'rejected'}
+              <span class="verdict rejected" aria-label="Rechazada">✗</span>
+            {/if}
+          </span>
         {:else}
           <span class="state" class:handed-in={guess.handedIn}>{guess.handedIn ? 'Entregada' : 'Pensando…'}</span>
         {/if}
@@ -65,6 +72,23 @@
     font-family: var(--font-display);
     font-size: 2rem;
     line-height: 1.1;
+  }
+
+  .answer {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .verdict {
+    flex: none;
+    font-size: 1.6rem;
+    font-weight: 800;
+  }
+
+  .verdict.rejected {
+    opacity: 0.6;
   }
 
   .text.missing {
