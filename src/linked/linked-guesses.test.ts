@@ -227,6 +227,20 @@ describe('Verdicts in a Linked Game', () => {
     expect(guests[0].view()[0]).toEqual(rejected)
   })
 
+  it('keeps showing a verdict after the player shares their Guess again during the Reveal', async () => {
+    const { game, host, hostBoard, hostView, playSnippet, turnColour } = await linkedTable([])
+    await playSnippet()
+    hostBoard.writeGuess('Después')
+    hostBoard.handInGuess()
+    game.reveal()
+    hostBoard.acceptGuess()
+    hostBoard.mark(squaresOf(hostBoard, (colour) => colour === turnColour())[0])
+
+    host.shareGuess(hostBoard)
+
+    expect(hostView()[0]).toEqual({ name: 'Ana', host: true, handedIn: true, text: 'Después', verdict: 'accepted' })
+  })
+
   it('shows no verdict while a Guess is not judged yet', async () => {
     const { game, guests, playSnippet } = await linkedTable(['Bea'])
     await playSnippet()

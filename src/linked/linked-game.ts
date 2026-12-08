@@ -137,8 +137,10 @@ abstract class LinkedPlayerSession {
     let turn: LinkedTurn = { phase: 'waiting' }
     let shared: string | undefined
     let revealed: StoredGuess | undefined
+    let alreadyShared: StoredGuess | undefined
     const share = () => {
-      const guess = turn.phase === 'reveal' ? revealedGuessOf(board, revealed) : storedGuessOf(board, turn)
+      const guess =
+        turn.phase === 'reveal' ? revealedGuessOf(board, revealed ?? alreadyShared) : storedGuessOf(board, turn)
       revealed = turn.phase === 'reveal' ? (guess ?? undefined) : undefined
       const serialized = JSON.stringify(guess)
       if (serialized === shared) return
@@ -148,6 +150,9 @@ abstract class LinkedPlayerSession {
       })
     }
     const stops = [
+      this.store.subscribe(guessPath, (stored) => {
+        alreadyShared = isStoredGuess(stored) && typeof stored.text === 'string' ? stored : undefined
+      }),
       this.store.subscribe(turnPath(this.joinCode), (stored) => {
         turn = linkedTurnOf(stored)
         share()
