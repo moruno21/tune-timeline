@@ -12,10 +12,8 @@
         {#if revealed}
           <span class="answer">
             <span class="text" class:missing={!guess.handedIn}>{guess.text ?? (guess.handedIn ? '…' : 'Sin respuesta')}</span>
-            {#if guess.verdict === 'accepted'}
-              <span class="verdict accepted" aria-label="Aceptada">✓</span>
-            {:else if guess.verdict === 'rejected'}
-              <span class="verdict rejected" aria-label="Rechazada">✗</span>
+            {#if guess.marked}
+              <span class="tick" aria-label="Ha marcado">✓</span>
             {/if}
           </span>
         {:else}
@@ -81,14 +79,10 @@
     gap: 8px;
   }
 
-  .verdict {
+  .tick {
     flex: none;
     font-size: 1.6rem;
     font-weight: 800;
-  }
-
-  .verdict.rejected {
-    opacity: 0.6;
   }
 
   .text.missing {

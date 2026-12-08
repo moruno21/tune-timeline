@@ -14,9 +14,7 @@ const GAMES_PATH = 'games'
 
 export type LinkedPlayer = { name: string; host: boolean }
 
-export type Verdict = 'accepted' | 'rejected'
-
-export type PlayerGuess = LinkedPlayer & { handedIn: boolean; text?: string; verdict?: Verdict }
+export type PlayerGuess = LinkedPlayer & { handedIn: boolean; text?: string; marked?: true }
 
 export type HostDependencies = { store: LinkedGameStore; random: RandomSource; now: () => number }
 
@@ -33,7 +31,7 @@ export type RejoinedLinkedGame =
 
 type StoredPlayer = { name?: unknown; bingoCalledAt?: unknown; guess?: unknown }
 
-type StoredGuess = { handedIn: true; text?: string; verdict?: Verdict }
+type StoredGuess = { handedIn: true; text?: string; marked?: true }
 
 type StoredGame = {
   hostUid: string
@@ -269,11 +267,11 @@ function storedGuessOf({ guess }: Board, turn: LinkedTurn): StoredGuess | null {
   return { handedIn: true }
 }
 
-function revealedGuessOf({ guess }: Board, previous: StoredGuess | undefined): StoredGuess | null {
+function revealedGuessOf({ guess, turnMark }: Board, previous: StoredGuess | undefined): StoredGuess | null {
   if (guess.status === 'handedIn') return { handedIn: true, text: guess.text }
-  if (guess.status === 'accepted') return { handedIn: true, text: guess.text, verdict: 'accepted' }
-  if (previous === undefined || previous.verdict === 'accepted') return previous ?? null
-  return { ...previous, verdict: 'rejected' }
+  const text = turnMark?.guess ?? previous?.text
+  if (turnMark !== undefined && text !== undefined) return { handedIn: true, text, marked: true }
+  return previous ?? null
 }
 
 function guessesOf(game: StoredGame): PlayerGuess[] {
@@ -281,14 +279,10 @@ function guessesOf(game: StoredGame): PlayerGuess[] {
     const guess = game.players?.[uid]?.guess
     if (!isStoredGuess(guess)) return { ...player, handedIn: false }
     if (typeof guess.text !== 'string') return { ...player, handedIn: true }
-    return isVerdict(guess.verdict)
-      ? { ...player, handedIn: true, text: guess.text, verdict: guess.verdict }
+    return guess.marked === true
+      ? { ...player, handedIn: true, text: guess.text, marked: true }
       : { ...player, handedIn: true, text: guess.text }
   })
-}
-
-function isVerdict(value: unknown): value is Verdict {
-  return value === 'accepted' || value === 'rejected'
 }
 
 function isStoredGuess(value: unknown): value is StoredGuess {

@@ -320,11 +320,11 @@ describe('Cleaning up old Linked Games', () => {
 describe('Announcing a Bingo', () => {
   const TOP_ROW = [0, 1, 2, 3, 4]
 
-  function markWithAcceptedGuess(board: ReturnType<typeof createBoard>, index: number) {
+  function markWithGuess(board: ReturnType<typeof createBoard>, index: number) {
     board.writeGuess(`Guess ${index}`)
-    board.handInGuess()
-    board.acceptGuess()
-    board.mark(index)
+    const marking = board.openTurnMarking(board.squares[index].colour)
+    marking.mark(index)
+    marking.close()
   }
 
   async function table() {
@@ -355,7 +355,7 @@ describe('Announcing a Bingo', () => {
   it('announces a player\'s Bingo on every phone with their name', async () => {
     const { boards, announced } = await table()
 
-    TOP_ROW.forEach((index) => markWithAcceptedGuess(boards.Bea, index))
+    TOP_ROW.forEach((index) => markWithGuess(boards.Bea, index))
     await settled()
 
     expect(Object.fromEntries(announced)).toEqual({ Ana: 'Bea', Bea: 'Bea', Carlos: 'Bea' })
@@ -364,7 +364,7 @@ describe('Announcing a Bingo', () => {
   it('announces nothing before any Bingo', async () => {
     const { boards, announced } = await table()
 
-    TOP_ROW.slice(1).forEach((index) => markWithAcceptedGuess(boards.Bea, index))
+    TOP_ROW.slice(1).forEach((index) => markWithGuess(boards.Bea, index))
     await settled()
 
     expect(Object.fromEntries(announced)).toEqual({ Ana: undefined, Bea: undefined, Carlos: undefined })
@@ -372,9 +372,9 @@ describe('Announcing a Bingo', () => {
   it('shows the first Bingo called when several players call one', async () => {
     const { boards, announced } = await table()
 
-    TOP_ROW.forEach((index) => markWithAcceptedGuess(boards.Carlos, index))
+    TOP_ROW.forEach((index) => markWithGuess(boards.Carlos, index))
     await settled()
-    TOP_ROW.forEach((index) => markWithAcceptedGuess(boards.Ana, index))
+    TOP_ROW.forEach((index) => markWithGuess(boards.Ana, index))
     await settled()
 
     expect(Object.fromEntries(announced)).toEqual({ Ana: 'Carlos', Bea: 'Carlos', Carlos: 'Carlos' })
@@ -383,11 +383,11 @@ describe('Announcing a Bingo', () => {
   it('keeps the original call when the same player completes another line', async () => {
     const { boards, announced } = await table()
 
-    TOP_ROW.forEach((index) => markWithAcceptedGuess(boards.Bea, index))
+    TOP_ROW.forEach((index) => markWithGuess(boards.Bea, index))
     await settled()
-    TOP_ROW.forEach((index) => markWithAcceptedGuess(boards.Carlos, index))
+    TOP_ROW.forEach((index) => markWithGuess(boards.Carlos, index))
     await settled()
-    ;[5, 10, 15, 20].forEach((index) => markWithAcceptedGuess(boards.Bea, index))
+    ;[5, 10, 15, 20].forEach((index) => markWithGuess(boards.Bea, index))
     await settled()
 
     expect(announced.get('Ana')).toBe('Bea')
@@ -395,9 +395,9 @@ describe('Announcing a Bingo', () => {
 
   it('withdraws a call when removing a Mark undoes the Bingo', async () => {
     const { boards, announced } = await table()
-    TOP_ROW.forEach((index) => markWithAcceptedGuess(boards.Bea, index))
+    TOP_ROW.forEach((index) => markWithGuess(boards.Bea, index))
     await settled()
-    TOP_ROW.forEach((index) => markWithAcceptedGuess(boards.Carlos, index))
+    TOP_ROW.forEach((index) => markWithGuess(boards.Carlos, index))
     await settled()
 
     boards.Bea.unmark(2)
@@ -411,7 +411,7 @@ describe('Announcing a Bingo', () => {
     const host = await hostLinkedGame({ store: phone().store, random: fixedRandom(0), now: () => 0 })
     const guestPhone = phone()
     guestPhone.board.startNew()
-    TOP_ROW.forEach((index) => markWithAcceptedGuess(guestPhone.board, index))
+    TOP_ROW.forEach((index) => markWithGuess(guestPhone.board, index))
     const guest = joinedGuest(await joinLinkedGame({ ...guestPhone, joinCode: host.joinCode, name: 'Bea' }))
     let announced: string | undefined
     host.subscribeBingo((caller) => (announced = caller))
@@ -430,7 +430,7 @@ describe('Announcing a Bingo', () => {
     let announced: string | undefined
     host.subscribeBingo((caller) => (announced = caller))
     const stopCalling = guest.callBingos(guestPhone.board)
-    TOP_ROW.forEach((index) => markWithAcceptedGuess(guestPhone.board, index))
+    TOP_ROW.forEach((index) => markWithGuess(guestPhone.board, index))
     await settled()
 
     stopCalling()

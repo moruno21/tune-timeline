@@ -2,8 +2,6 @@
   export type GuessActions = {
     onwrite: (text: string) => void
     onhandin: () => void
-    onaccept: () => void
-    onreject: () => void
   }
 </script>
 
@@ -13,11 +11,10 @@
   let {
     guess,
     locked = false,
+    marked = false,
     onwrite,
     onhandin,
-    onaccept,
-    onreject,
-  }: { guess: Guess; locked?: boolean } & GuessActions = $props()
+  }: { guess: Guess; locked?: boolean; marked?: boolean } & GuessActions = $props()
 
   const blank = $derived(guess.text.trim() === '')
 
@@ -38,18 +35,16 @@
     readonly={guess.status !== 'draft' || locked}
     oninput={(event) => onwrite(event.currentTarget.value)}
   />
-  {#if guess.status === 'draft' && locked}
+  {#if marked}
+    <p class="hint" role="status">Casilla marcada en este turno</p>
+  {:else if guess.status === 'draft' && locked}
     <p class="hint" role="status">Sin respuesta en este turno</p>
   {:else if guess.status === 'draft'}
     <button class="button primary" type="submit" disabled={blank}>Entregar</button>
-  {:else if guess.status === 'handedIn'}
-    <p class="hint" role="status">Respuesta entregada. ¿La da por buena la mesa?</p>
-    <div class="judgement">
-      <button class="button primary" type="button" onclick={onaccept}>Aceptar</button>
-      <button class="button secondary" type="button" onclick={onreject}>Rechazar</button>
-    </div>
+  {:else if locked}
+    <p class="hint" role="status">Si la mesa la da por buena, marca una casilla de este color</p>
   {:else}
-    <p class="hint" role="status">Respuesta aceptada: marca una casilla libre</p>
+    <p class="hint" role="status">Respuesta entregada</p>
   {/if}
 </form>
 
@@ -91,11 +86,5 @@
     margin: 0;
     color: var(--text-muted);
     text-align: center;
-  }
-
-  .judgement {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 10px;
   }
 </style>

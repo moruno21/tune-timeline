@@ -62,6 +62,7 @@
   let startingNewBoardLosesMarks = $state(board.startingNewLosesMarks)
   let guess = $state<Guess>(board.guess)
   let guessLocked = $state(board.writingGuessLocked)
+  let markedThisTurn = $state(board.turnMark !== undefined)
   let bingoCelebrations = $state(0)
   let difficulty = $state<Difficulty>(game.difficulty)
   let allowedSongCount = $state(game.allowedSongCount)
@@ -103,6 +104,7 @@
       startingNewBoardLosesMarks = current.startingNewLosesMarks
       guess = current.guess
       guessLocked = current.writingGuessLocked
+      markedThisTurn = current.turnMark !== undefined
       readTurnMarking()
     }),
   )
@@ -291,16 +293,13 @@
     boardOpen = true
   }
 
-  function toggleMark(index: number) {
-    if (boardSquares[index]?.marked) board.unmark(index)
-    else board.mark(index)
+  function removeMark(index: number) {
+    board.unmark(index)
   }
 
   const guessActions: GuessActions = {
     onwrite: (text) => board.writeGuess(text),
     onhandin: () => board.handInGuess(),
-    onaccept: () => board.acceptGuess(),
-    onreject: () => board.rejectGuess(),
   }
 
   const hasTopBar = $derived(guest !== undefined || turn.phase !== 'idle' || (host !== undefined && !joinOpen))
@@ -317,7 +316,7 @@
       <p class="pill">Partida {guest.joinCode}</p>
       {#if linkedTurn.phase === 'roulette'}
         <Roulette categories={CATEGORIES_BY_DIFFICULTY[linkedTurn.difficulty]} category={linkedTurn.category} />
-        <GuessField {guess} locked={guessLocked} {...guessActions} />
+        <GuessField {guess} locked={guessLocked} marked={markedThisTurn} {...guessActions} />
         <GuessList guesses={playerGuesses} revealed={false} />
       {:else if linkedTurn.phase === 'snippet'}
         <p class="pill category" style:background="var(--sector-{categoryColour(linkedTurn.category.id)})">
@@ -325,14 +324,14 @@
         </p>
         <Equalizer active />
         <p class="status">Sonando en el móvil del anfitrión</p>
-        <GuessField {guess} locked={guessLocked} {...guessActions} />
+        <GuessField {guess} locked={guessLocked} marked={markedThisTurn} {...guessActions} />
         <GuessList guesses={playerGuesses} revealed={false} />
       {:else if linkedTurn.phase === 'reveal'}
         <p class="pill category" style:background="var(--sector-{categoryColour(linkedTurn.category.id)})">
           {linkedTurn.category.label}
         </p>
         <SongCard card={linkedTurn.card} />
-        <GuessField {guess} locked={guessLocked} {...guessActions} />
+        <GuessField {guess} locked={guessLocked} marked={markedThisTurn} {...guessActions} />
         <GuessList guesses={playerGuesses} revealed />
         {#if turnMarkingView !== undefined}
           <button
@@ -369,7 +368,7 @@
       squares={boardSquares}
       {bingoLines}
       celebrations={bingoCelebrations}
-      ontoggle={toggleMark}
+      ontoggle={removeMark}
       newBoard={{ confirm: startingNewBoardLosesMarks, onstartnew: () => board.startNew() }}
       onclose={() => (boardOpen = false)}
     />
@@ -405,7 +404,7 @@
   {:else if turn.phase === 'spinning'}
     <section class="spinning">
       <Roulette categories={CATEGORIES_BY_DIFFICULTY[difficulty]} category={turn.category} />
-      <GuessField {guess} locked={guessLocked} {...guessActions} />
+      <GuessField {guess} locked={guessLocked} marked={markedThisTurn} {...guessActions} />
       {#if host !== undefined}
         <GuessList guesses={playerGuesses} revealed={false} />
       {/if}
@@ -414,7 +413,7 @@
     <section class="countdown">
       <p class="pill category" style:background="var(--sector-{categoryColour(turn.category.id)})">{turn.category.label}</p>
       <p class="status">Prepárate…</p>
-      <GuessField {guess} locked={guessLocked} {...guessActions} />
+      <GuessField {guess} locked={guessLocked} marked={markedThisTurn} {...guessActions} />
       {#if host !== undefined}
         <GuessList guesses={playerGuesses} revealed={false} />
       {/if}
@@ -433,7 +432,7 @@
       <div class="controls">
         <button class="button primary" onclick={() => game.reveal()}>Ver carta</button>
       </div>
-      <GuessField {guess} locked={guessLocked} {...guessActions} />
+      <GuessField {guess} locked={guessLocked} marked={markedThisTurn} {...guessActions} />
       {#if host !== undefined}
         <GuessList guesses={playerGuesses} revealed={false} />
       {/if}
@@ -442,7 +441,7 @@
     <section class="card">
       <p class="pill category" style:background="var(--sector-{categoryColour(turn.category.id)})">{turn.category.label}</p>
       <SongCard card={turn.card} />
-      <GuessField {guess} locked={guessLocked} {...guessActions} />
+      <GuessField {guess} locked={guessLocked} marked={markedThisTurn} {...guessActions} />
       {#if host !== undefined}
         <GuessList guesses={playerGuesses} revealed />
       {/if}
@@ -482,7 +481,6 @@
             {bingoLines}
             celebrations={bingoCelebrations}
             {guess}
-            onunmark={(index) => board.unmark(index)}
             turnMarking={turnMarkingView && {
               ...turnMarkingView,
               onmark: (index) => turnMarking?.mark(index),

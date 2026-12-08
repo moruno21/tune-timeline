@@ -15,14 +15,12 @@
     bingoLines,
     celebrations,
     guess,
-    onunmark,
     turnMarking,
   }: {
     squares: Square[]
     bingoLines: number[][]
     celebrations: number
     guess: Guess
-    onunmark: (index: number) => void
     turnMarking?: TurnMarkingView
   } = $props()
 
@@ -32,7 +30,7 @@
 
   const marking = $derived(markingRequested ? turnMarking : undefined)
   const notice = $derived(
-    marking !== undefined && guess.status === 'accepted' && marking.markedIndex === undefined && !marking.hasFreeSquare
+    marking !== undefined && guess.status === 'handedIn' && marking.markedIndex === undefined && !marking.hasFreeSquare
       ? 'No te quedan casillas de este color'
       : undefined,
   )
@@ -52,9 +50,12 @@
   }
 
   function toggle(index: number) {
-    if (marking !== undefined && index === marking.markedIndex) marking.onundo()
-    else if (marking === undefined || squares[index]?.marked) onunmark(index)
-    else marking.onmark(index)
+    if (turnMarking !== undefined && index === turnMarking.markedIndex) turnMarking.onundo()
+    else if (marking !== undefined && !squares[index]?.marked) marking.onmark(index)
+  }
+
+  function isTurnMark(index: number) {
+    return turnMarking !== undefined && index === turnMarking.markedIndex
   }
 </script>
 
@@ -68,6 +69,7 @@
       {celebrations}
       {notice}
       ontoggle={toggle}
+      removable={isTurnMark}
       onclose={() => dialog.close()}
     />
   {/if}
