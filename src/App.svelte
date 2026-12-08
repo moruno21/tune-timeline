@@ -16,6 +16,7 @@
   import { createGame, type Turn } from './game/game'
   import { INCLUDED_DECKS } from './game/included-decks'
   import Equalizer from './Equalizer.svelte'
+  import SnippetControls from './SnippetControls.svelte'
   import GuessField, { type GuessActions } from './GuessField.svelte'
   import GuessList from './GuessList.svelte'
   import HomeScreen from './HomeScreen.svelte'
@@ -423,14 +424,14 @@
     <section class="playing">
       <p class="pill category" style:background="var(--sector-{categoryColour(turn.category.id)})">{turn.category.label}</p>
       <Equalizer active={turn.playback === 'running'} />
+      <SnippetControls
+        playback={turn.playback}
+        onreplay={() => game.replay()}
+        onpause={() => game.pause()}
+        onresume={() => game.resume()}
+      />
       <p class="status">{turn.playback === 'ended' ? 'Fin del fragmento' : turn.playback === 'paused' ? 'En pausa' : 'Sonando'}</p>
       <div class="controls">
-        <button class="button secondary" onclick={() => game.replay()}>Repetir</button>
-        {#if turn.playback === 'running'}
-          <button class="button secondary" onclick={() => game.pause()}>Parar</button>
-        {:else if turn.playback === 'paused'}
-          <button class="button secondary" onclick={() => game.resume()}>Seguir</button>
-        {/if}
         <button class="button primary" onclick={() => game.reveal()}>Ver carta</button>
       </div>
       {#if host !== undefined}
