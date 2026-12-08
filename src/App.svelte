@@ -32,6 +32,7 @@
   let settingsOpen = $state(false)
   let boardOpen = $state(false)
   let boardSquares = $state<Square[]>(board.squares)
+  let bingoLines = $state<number[][]>(board.bingoLines)
   let difficulty = $state<Difficulty>(game.difficulty)
   let allowedSongCount = $state(game.allowedSongCount)
   let decks = $state(game.decks)
@@ -51,6 +52,7 @@
   onDestroy(
     board.subscribe((current) => {
       boardSquares = current.squares
+      bingoLines = current.bingoLines
       readTurnMarking()
     }),
   )
@@ -126,7 +128,7 @@
   {#if turn.phase === 'idle' && settingsOpen}
     <SettingsScreen {game} onclose={closeSettings} />
   {:else if turn.phase === 'idle' && boardOpen}
-    <BoardScreen squares={boardSquares} ontoggle={toggleMark} onclose={() => (boardOpen = false)} />
+    <BoardScreen squares={boardSquares} {bingoLines} ontoggle={toggleMark} onclose={() => (boardOpen = false)} />
   {:else if turn.phase === 'idle'}
     <HomeScreen
       {difficulty}
@@ -195,6 +197,7 @@
       <BoardSheet
         bind:this={boardSheet}
         squares={boardSquares}
+        {bingoLines}
         onunmark={(index) => board.unmark(index)}
         turnMarking={turnMarkingView && {
           ...turnMarkingView,

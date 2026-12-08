@@ -11,9 +11,15 @@
 
   let {
     squares,
+    bingoLines,
     onunmark,
     turnMarking,
-  }: { squares: Square[]; onunmark: (index: number) => void; turnMarking?: TurnMarkingView } = $props()
+  }: {
+    squares: Square[]
+    bingoLines: number[][]
+    onunmark: (index: number) => void
+    turnMarking?: TurnMarkingView
+  } = $props()
 
   let dialog: HTMLDialogElement
   let markingRequested = $state(false)
@@ -45,7 +51,7 @@
 <button class="link open-board" onclick={openToLook}>Mi cartón</button>
 
 <dialog bind:this={dialog} class="sheet" aria-label="Mi cartón">
-  <BoardScreen {squares} {notice} ontoggle={toggle} onclose={() => dialog.close()} />
+  <BoardScreen {squares} {bingoLines} {notice} ontoggle={toggle} onclose={() => dialog.close()} />
 </dialog>
 
 <style>

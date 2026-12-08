@@ -48,6 +48,12 @@ export class Board {
     return colours.map((colour, index) => ({ colour, marked: marks.has(index) }))
   }
 
+  get bingoLines(): number[][] {
+    const marks = this.stored?.marks
+    if (marks === undefined) return []
+    return LINES.filter((line) => line.every((index) => marks.has(index))).map((line) => [...line])
+  }
+
   subscribe(listener: (board: Board) => void): () => void {
     this.listeners.add(listener)
     listener(this)

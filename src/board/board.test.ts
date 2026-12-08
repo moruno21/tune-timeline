@@ -188,6 +188,100 @@ describe('Free marking', () => {
   })
 })
 
+describe('Bingo', () => {
+  function startedBoard() {
+    const board = createBoard({ storage: new InMemoryStorage(), random: seededRandom(1) })
+    board.startNew()
+    return board
+  }
+
+  function markAll(board: Board, indexes: number[]) {
+    for (const index of indexes) board.mark(index)
+  }
+
+  it.each([
+    ['row 1', [0, 1, 2, 3, 4]],
+    ['row 2', [5, 6, 7, 8, 9]],
+    ['row 3', [10, 11, 12, 13, 14]],
+    ['row 4', [15, 16, 17, 18, 19]],
+    ['row 5', [20, 21, 22, 23, 24]],
+    ['column 1', [0, 5, 10, 15, 20]],
+    ['column 2', [1, 6, 11, 16, 21]],
+    ['column 3', [2, 7, 12, 17, 22]],
+    ['column 4', [3, 8, 13, 18, 23]],
+    ['column 5', [4, 9, 14, 19, 24]],
+    ['the diagonal from the top left', [0, 6, 12, 18, 24]],
+    ['the diagonal from the top right', [4, 8, 12, 16, 20]],
+  ])('detects a Bingo on %s', (_, line) => {
+    const board = startedBoard()
+
+    markAll(board, line)
+
+    expect(board.bingoLines).toEqual([line])
+  })
+
+  it('has no Bingo while a line is one Mark short', () => {
+    const board = startedBoard()
+
+    markAll(board, [0, 1, 2, 3, 6, 12, 18])
+
+    expect(board.bingoLines).toEqual([])
+  })
+
+  it('removes a Bingo when one of its squares is unmarked', () => {
+    const board = startedBoard()
+    markAll(board, [5, 6, 7, 8, 9])
+
+    board.unmark(7)
+
+    expect(board.bingoLines).toEqual([])
+  })
+
+  it('adds a second Bingo alongside the first', () => {
+    const board = startedBoard()
+    markAll(board, [0, 1, 2, 3, 4])
+
+    markAll(board, [5, 10, 15, 20])
+
+    expect(board.bingoLines).toEqual([
+      [0, 1, 2, 3, 4],
+      [0, 5, 10, 15, 20],
+    ])
+  })
+
+  it('keeps the remaining Bingo when a square of only the other line is unmarked', () => {
+    const board = startedBoard()
+    markAll(board, [0, 1, 2, 3, 4, 5, 10, 15, 20])
+
+    board.unmark(3)
+
+    expect(board.bingoLines).toEqual([[0, 5, 10, 15, 20]])
+  })
+
+  it('keeps marking after a Bingo', () => {
+    const board = startedBoard()
+    markAll(board, [0, 1, 2, 3, 4])
+
+    board.mark(17)
+
+    expect(board.squares[17].marked).toBe(true)
+    expect(board.bingoLines).toEqual([[0, 1, 2, 3, 4]])
+  })
+
+  it('reads the Bingo lines back from a new Board module over the same storage', () => {
+    const storage = new InMemoryStorage()
+    const board = createBoard({ storage, random: seededRandom(1) })
+    board.startNew()
+    markAll(board, [4, 8, 12, 16, 20])
+
+    expect(createBoard({ storage, random: seededRandom(2) }).bingoLines).toEqual([[4, 8, 12, 16, 20]])
+  })
+
+  it('has no Bingo lines without a Board', () => {
+    expect(createBoard({ storage: new InMemoryStorage(), random: seededRandom(1) }).bingoLines).toEqual([])
+  })
+})
+
 describe('Turn marking', () => {
   function startedBoard() {
     const board = createBoard({ storage: new InMemoryStorage(), random: seededRandom(1) })
