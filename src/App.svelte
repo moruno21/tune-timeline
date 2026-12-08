@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
   import { createBoard, type Square } from './board/board'
+  import { onNewBingo } from './board/bingo-celebration'
   import BoardScreen from './BoardScreen.svelte'
   import BoardSheet from './BoardSheet.svelte'
   import { fetchTransport, localStorageStorage, mathRandom, realClock } from './browser-dependencies'
@@ -33,6 +34,7 @@
   let boardOpen = $state(false)
   let boardSquares = $state<Square[]>(board.squares)
   let bingoLines = $state<number[][]>(board.bingoLines)
+  let bingoCelebrations = $state(0)
   let difficulty = $state<Difficulty>(game.difficulty)
   let allowedSongCount = $state(game.allowedSongCount)
   let decks = $state(game.decks)
@@ -51,6 +53,7 @@
       bingoLines = current.bingoLines
     }),
   )
+  onDestroy(onNewBingo(board, () => bingoCelebrations++))
 
   function syncAudio(next: Turn) {
     if (next.phase !== 'playing') {
@@ -106,7 +109,13 @@
   {#if turn.phase === 'idle' && settingsOpen}
     <SettingsScreen {game} onclose={closeSettings} />
   {:else if turn.phase === 'idle' && boardOpen}
-    <BoardScreen squares={boardSquares} {bingoLines} ontoggle={toggleMark} onclose={() => (boardOpen = false)} />
+    <BoardScreen
+      squares={boardSquares}
+      {bingoLines}
+      celebrations={bingoCelebrations}
+      ontoggle={toggleMark}
+      onclose={() => (boardOpen = false)}
+    />
   {:else if turn.phase === 'idle'}
     <HomeScreen
       {difficulty}
@@ -165,7 +174,12 @@
   {#if turn.phase !== 'idle'}
     <LeaveGame confirm={turn.phase !== 'exhausted' && turn.phase !== 'offline'} onleave={() => game.leave()} />
     {#if boardSquares.length > 0}
-      <BoardSheet squares={boardSquares} {bingoLines} onunmark={(index) => board.unmark(index)} />
+      <BoardSheet
+        squares={boardSquares}
+        {bingoLines}
+        celebrations={bingoCelebrations}
+        onunmark={(index) => board.unmark(index)}
+      />
     {/if}
   {/if}
   <audio bind:this={audio} preload="auto" onended={() => game.snippetEnded()}></audio>
