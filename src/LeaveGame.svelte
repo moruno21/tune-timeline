@@ -27,8 +27,8 @@
 
 <style>
   .leave {
-    position: fixed;
-    top: max(8px, env(safe-area-inset-top));
+    position: absolute;
+    top: calc(env(safe-area-inset-top) + 16px);
     left: max(8px, env(safe-area-inset-left));
     text-decoration: none;
   }
