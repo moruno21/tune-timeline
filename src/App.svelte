@@ -4,7 +4,6 @@
   import BingoAnnouncement from './BingoAnnouncement.svelte'
   import { createBoard, type Guess, type Square, type TurnMarking } from './board/board'
   import BoardScreen from './BoardScreen.svelte'
-  import BoardSheet from './BoardSheet.svelte'
   import {
     connectLinkedGameStore,
     fetchTransport,
@@ -40,6 +39,7 @@
   import SettingsScreen from './SettingsScreen.svelte'
   import ShowJoinCode from './ShowJoinCode.svelte'
   import SongCard from './SongCard.svelte'
+  import TurnBoard, { type TurnBoardMarking } from './TurnBoard.svelte'
 
   const SILENT_SOURCE = `${import.meta.env.BASE_URL}silent.wav`
 
@@ -87,8 +87,7 @@
   let joinOpen = $state(sharedJoinCode !== undefined)
   let startedTake: { snippetUrl: string; take: number } | undefined
   let turnMarking: TurnMarking | undefined
-  let turnMarkingView = $state<{ markedIndex: number | undefined; hasFreeSquare: boolean } | undefined>()
-  let boardSheet = $state<ReturnType<typeof BoardSheet>>()
+  let turnMarkingView = $state<TurnBoardMarking | undefined>()
 
   const unsubscribe = game.subscribe((next) => {
     turn = next
@@ -250,7 +249,13 @@
     turnMarkingView =
       turnMarking === undefined
         ? undefined
-        : { markedIndex: turnMarking.markedIndex, hasFreeSquare: turnMarking.hasFreeSquare }
+        : {
+            markable: turnMarking.markableIndices,
+            markedIndex: turnMarking.markedIndex,
+            hasFreeSquare: turnMarking.hasFreeSquare,
+            onmark: (index) => turnMarking?.mark(index),
+            onundo: () => turnMarking?.undo(),
+          }
   }
 
   function syncAudio(next: Turn) {
@@ -310,6 +315,16 @@
   }
 </script>
 
+{#snippet turnBoard()}
+  <TurnBoard
+    squares={boardSquares}
+    {bingoLines}
+    celebrations={bingoCelebrations}
+    {guess}
+    marking={turnMarkingView}
+  />
+{/snippet}
+
 <main class:with-top-bar={hasTopBar}>
   {#if guest !== undefined}
     <section class="guest">
@@ -317,6 +332,7 @@
       {#if linkedTurn.phase === 'roulette'}
         <Roulette categories={CATEGORIES_BY_DIFFICULTY[linkedTurn.difficulty]} category={linkedTurn.category} />
         <GuessField {guess} locked={guessLocked} marked={markedThisTurn} {...guessActions} />
+        {@render turnBoard()}
         <GuessList guesses={playerGuesses} revealed={false} />
       {:else if linkedTurn.phase === 'snippet'}
         <p class="pill category" style:background="var(--sector-{categoryColour(linkedTurn.category.id)})">
@@ -325,6 +341,7 @@
         <Equalizer active />
         <p class="status">Sonando en el móvil del anfitrión</p>
         <GuessField {guess} locked={guessLocked} marked={markedThisTurn} {...guessActions} />
+        {@render turnBoard()}
         <GuessList guesses={playerGuesses} revealed={false} />
       {:else if linkedTurn.phase === 'reveal'}
         <p class="pill category" style:background="var(--sector-{categoryColour(linkedTurn.category.id)})">
@@ -332,17 +349,12 @@
         </p>
         <SongCard card={linkedTurn.card} />
         <GuessField {guess} locked={guessLocked} marked={markedThisTurn} {...guessActions} />
+        {@render turnBoard()}
         <GuessList guesses={playerGuesses} revealed />
-        {#if turnMarkingView !== undefined}
-          <button
-            class="button primary mark-turn"
-            style:background="var(--sector-{categoryColour(linkedTurn.category.id)})"
-            onclick={() => boardSheet?.openForTurn()}>Marcar en mi cartón</button
-          >
-        {/if}
       {:else}
         <p class="status">Esperando al anfitrión…</p>
         <PlayerList players={linkedPlayers} />
+        {@render turnBoard()}
       {/if}
     </section>
   {:else if joinOpen}
@@ -368,7 +380,7 @@
       squares={boardSquares}
       {bingoLines}
       celebrations={bingoCelebrations}
-      ontoggle={removeMark}
+      onremove={removeMark}
       newBoard={{ confirm: startingNewBoardLosesMarks, onstartnew: () => board.startNew() }}
       onclose={() => (boardOpen = false)}
     />
@@ -405,6 +417,7 @@
     <section class="spinning">
       <Roulette categories={CATEGORIES_BY_DIFFICULTY[difficulty]} category={turn.category} />
       <GuessField {guess} locked={guessLocked} marked={markedThisTurn} {...guessActions} />
+      {@render turnBoard()}
       {#if host !== undefined}
         <GuessList guesses={playerGuesses} revealed={false} />
       {/if}
@@ -414,6 +427,7 @@
       <p class="pill category" style:background="var(--sector-{categoryColour(turn.category.id)})">{turn.category.label}</p>
       <p class="status">Prepárate…</p>
       <GuessField {guess} locked={guessLocked} marked={markedThisTurn} {...guessActions} />
+      {@render turnBoard()}
       {#if host !== undefined}
         <GuessList guesses={playerGuesses} revealed={false} />
       {/if}
@@ -433,6 +447,7 @@
         <button class="button primary" onclick={() => game.reveal()}>Ver carta</button>
       </div>
       <GuessField {guess} locked={guessLocked} marked={markedThisTurn} {...guessActions} />
+      {@render turnBoard()}
       {#if host !== undefined}
         <GuessList guesses={playerGuesses} revealed={false} />
       {/if}
@@ -442,15 +457,9 @@
       <p class="pill category" style:background="var(--sector-{categoryColour(turn.category.id)})">{turn.category.label}</p>
       <SongCard card={turn.card} />
       <GuessField {guess} locked={guessLocked} marked={markedThisTurn} {...guessActions} />
+      {@render turnBoard()}
       {#if host !== undefined}
         <GuessList guesses={playerGuesses} revealed />
-      {/if}
-      {#if turnMarkingView !== undefined}
-        <button
-          class="button primary mark-turn"
-          style:background="var(--sector-{categoryColour(turn.category.id)})"
-          onclick={() => boardSheet?.openForTurn()}>Marcar en mi cartón</button
-        >
       {/if}
       <button class="button primary next" onclick={startTurn}>Siguiente canción</button>
     </section>
@@ -473,20 +482,6 @@
       <div class="top-bar-end">
         {#if host !== undefined && turn.phase !== 'idle'}
           <ShowJoinCode joinCode={host.joinCode} players={linkedPlayers} />
-        {/if}
-        {#if (turn.phase !== 'idle' || guest !== undefined) && boardSquares.length > 0}
-          <BoardSheet
-            bind:this={boardSheet}
-            squares={boardSquares}
-            {bingoLines}
-            celebrations={bingoCelebrations}
-            {guess}
-            turnMarking={turnMarkingView && {
-              ...turnMarkingView,
-              onmark: (index) => turnMarking?.mark(index),
-              onundo: () => turnMarking?.undo(),
-            }}
-          />
         {/if}
       </div>
     </div>

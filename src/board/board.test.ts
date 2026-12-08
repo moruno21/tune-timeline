@@ -512,6 +512,43 @@ describe('Turn marking', () => {
     expect(markedIndexes(board)).toEqual([])
   })
 
+  it('offers the free squares of the Turn colour as markable while a handed-in Guess awaits its Mark', () => {
+    const board = startedBoard()
+    const [taken, ...free] = indexesOf(board, 'pink')
+    markWithGuess(board, taken)
+
+    const marking = revealWithHandedInGuess(board, 'pink')
+
+    expect(marking.markableIndices).toEqual(free)
+  })
+
+  it('offers no markable square without a handed-in Guess', () => {
+    const board = startedBoard()
+
+    expect(board.openTurnMarking('pink').markableIndices).toEqual([])
+  })
+
+  it('offers no markable square once the Turn Mark is placed, and offers them again after undo', () => {
+    const board = startedBoard()
+    const pinkSquares = indexesOf(board, 'pink')
+    const marking = revealWithHandedInGuess(board, 'pink')
+
+    marking.mark(pinkSquares[0])
+    expect(marking.markableIndices).toEqual([])
+
+    marking.undo()
+    expect(marking.markableIndices).toEqual(pinkSquares)
+  })
+
+  it('offers no markable square once closed', () => {
+    const board = startedBoard()
+    const marking = revealWithHandedInGuess(board, 'pink')
+
+    marking.close()
+
+    expect(marking.markableIndices).toEqual([])
+  })
+
   it('reports when no free square of the Turn colour is left', () => {
     const board = startedBoard()
     const pinkSquares = indexesOf(board, 'pink')
