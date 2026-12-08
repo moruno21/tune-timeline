@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
   import { onNewBingo } from './board/bingo-celebration'
-  import { createBoard, type Square, type TurnMarking } from './board/board'
+  import { createBoard, type Guess, type Square, type TurnMarking } from './board/board'
   import BoardScreen from './BoardScreen.svelte'
   import BoardSheet from './BoardSheet.svelte'
   import { fetchTransport, localStorageStorage, mathRandom, realClock } from './browser-dependencies'
@@ -9,6 +9,7 @@
   import { createGame, type Turn } from './game/game'
   import { INCLUDED_DECKS } from './game/included-decks'
   import Equalizer from './Equalizer.svelte'
+  import type { GuessActions } from './GuessField.svelte'
   import HomeScreen from './HomeScreen.svelte'
   import LeaveGame from './LeaveGame.svelte'
   import { hideSongFromSystem } from './no-spoilers'
@@ -35,6 +36,7 @@
   let boardSquares = $state<Square[]>(board.squares)
   let bingoLines = $state<number[][]>(board.bingoLines)
   let startingNewBoardLosesMarks = $state(board.startingNewLosesMarks)
+  let guess = $state<Guess>(board.guess)
   let bingoCelebrations = $state(0)
   let difficulty = $state<Difficulty>(game.difficulty)
   let allowedSongCount = $state(game.allowedSongCount)
@@ -57,6 +59,7 @@
       boardSquares = current.squares
       bingoLines = current.bingoLines
       startingNewBoardLosesMarks = current.startingNewLosesMarks
+      guess = current.guess
       readTurnMarking()
     }),
   )
@@ -123,6 +126,13 @@
     else board.mark(index)
   }
 
+  const guessActions: GuessActions = {
+    onwrite: (text) => board.writeGuess(text),
+    onhandin: () => board.handInGuess(),
+    onaccept: () => board.acceptGuess(),
+    onreject: () => board.rejectGuess(),
+  }
+
   function startTurn() {
     unlockAudio()
     void game.nextSong()
@@ -137,6 +147,8 @@
       squares={boardSquares}
       {bingoLines}
       celebrations={bingoCelebrations}
+      {guess}
+      {guessActions}
       ontoggle={toggleMark}
       confirmStartNew={startingNewBoardLosesMarks}
       onstartnew={() => board.startNew()}
@@ -212,6 +224,8 @@
         squares={boardSquares}
         {bingoLines}
         celebrations={bingoCelebrations}
+        {guess}
+        {guessActions}
         onunmark={(index) => board.unmark(index)}
         turnMarking={turnMarkingView && {
           ...turnMarkingView,

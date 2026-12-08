@@ -1,7 +1,8 @@
 <script lang="ts">
   import { flushSync } from 'svelte'
-  import type { Square } from './board/board'
+  import type { Guess, Square } from './board/board'
   import BoardScreen from './BoardScreen.svelte'
+  import type { GuessActions } from './GuessField.svelte'
 
   type TurnMarkingView = {
     markedIndex: number | undefined
@@ -14,6 +15,8 @@
     squares,
     bingoLines,
     celebrations,
+    guess,
+    guessActions,
     onunmark,
     turnMarking,
     confirmStartNew,
@@ -22,6 +25,8 @@
     squares: Square[]
     bingoLines: number[][]
     celebrations: number
+    guess: Guess
+    guessActions: GuessActions
     onunmark: (index: number) => void
     turnMarking?: TurnMarkingView
     confirmStartNew: boolean
@@ -68,6 +73,8 @@
       {squares}
       {bingoLines}
       {celebrations}
+      {guess}
+      {guessActions}
       {notice}
       ontoggle={toggle}
       {confirmStartNew}

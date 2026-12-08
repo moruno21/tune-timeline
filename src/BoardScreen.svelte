@@ -1,13 +1,16 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import BingoCelebration from './BingoCelebration.svelte'
-  import type { Square } from './board/board'
+  import type { Guess, Square } from './board/board'
+  import GuessField, { type GuessActions } from './GuessField.svelte'
   import NewBoard from './NewBoard.svelte'
 
   let {
     squares,
     bingoLines,
     celebrations,
+    guess,
+    guessActions,
     notice,
     ontoggle,
     confirmStartNew,
@@ -17,6 +20,8 @@
     squares: Square[]
     bingoLines: number[][]
     celebrations: number
+    guess: Guess
+    guessActions: GuessActions
     notice?: string
     ontoggle: (index: number) => void
     confirmStartNew: boolean
@@ -54,6 +59,7 @@
       </li>
     {/each}
   </ul>
+  <GuessField {guess} {...guessActions} />
   <button class="button primary close" onclick={onclose}>Listo</button>
   <NewBoard confirm={confirmStartNew} {onstartnew} />
 </section>

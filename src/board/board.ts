@@ -1,9 +1,13 @@
 import type { CategoryColour } from '../game/categories'
 import type { KeyValueStorage, RandomSource } from '../game/dependencies'
 
-export type Square = { colour: CategoryColour; marked: boolean }
+export type Square = { colour: CategoryColour; marked: boolean; guess?: string }
 
-type StoredBoard = { colours: CategoryColour[]; marks: Set<number> }
+export type Guess = { status: 'draft' | 'handedIn' | 'accepted'; text: string }
+
+const EMPTY_DRAFT: Guess = { status: 'draft', text: '' }
+
+type StoredBoard = { colours: CategoryColour[]; marks: Map<number, string | undefined> }
 
 export type BoardDependencies = {
   storage: KeyValueStorage
@@ -32,6 +36,7 @@ export function createBoard(dependencies: BoardDependencies): Board {
 
 export class Board {
   private stored: StoredBoard | undefined
+  private pendingGuess: Guess = EMPTY_DRAFT
   private readonly listeners = new Set<(board: Board) => void>()
 
   constructor(private readonly dependencies: BoardDependencies) {
@@ -45,7 +50,10 @@ export class Board {
   get squares(): Square[] {
     if (this.stored === undefined) return []
     const { colours, marks } = this.stored
-    return colours.map((colour, index) => ({ colour, marked: marks.has(index) }))
+    return colours.map((colour, index) => {
+      const guess = marks.get(index)
+      return guess === undefined ? { colour, marked: marks.has(index) } : { colour, marked: true, guess }
+    })
   }
 
   get bingoLines(): number[][] {
@@ -58,6 +66,36 @@ export class Board {
     return (this.stored?.marks.size ?? 0) > 0 && this.bingoLines.length === 0
   }
 
+  get guess(): Guess {
+    return this.pendingGuess
+  }
+
+  writeGuess(text: string): void {
+    if (this.pendingGuess.status !== 'draft') return
+    this.pendingGuess = { status: 'draft', text }
+    this.notify()
+  }
+
+  handInGuess(): boolean {
+    const text = this.pendingGuess.text.trim()
+    if (this.pendingGuess.status !== 'draft' || text === '') return false
+    this.pendingGuess = { status: 'handedIn', text }
+    this.notify()
+    return true
+  }
+
+  acceptGuess(): void {
+    if (this.pendingGuess.status !== 'handedIn') return
+    this.pendingGuess = { status: 'accepted', text: this.pendingGuess.text }
+    this.notify()
+  }
+
+  rejectGuess(): void {
+    if (this.pendingGuess.status !== 'handedIn') return
+    this.pendingGuess = EMPTY_DRAFT
+    this.notify()
+  }
+
   subscribe(listener: (board: Board) => void): () => void {
     this.listeners.add(listener)
     listener(this)
@@ -65,13 +103,14 @@ export class Board {
   }
 
   startNew(): void {
-    this.stored = { colours: generateColours(this.dependencies.random), marks: new Set() }
+    this.stored = { colours: generateColours(this.dependencies.random), marks: new Map() }
+    this.pendingGuess = EMPTY_DRAFT
     this.save()
   }
 
   mark(index: number): void {
-    if (this.stored === undefined || !isSquareIndex(index) || this.stored.marks.has(index)) return
-    this.stored.marks.add(index)
+    if (this.pendingGuess.status !== 'accepted' || !this.placeMark(index, this.pendingGuess.text)) return
+    this.pendingGuess = EMPTY_DRAFT
     this.save()
   }
 
@@ -82,13 +121,25 @@ export class Board {
   }
 
   openTurnMarking(colour: CategoryColour): TurnMarking {
-    return new TurnMarking(this, colour)
+    return new TurnMarking(this, colour, (index) => {
+      if (this.placeMark(index, undefined)) this.save()
+    })
+  }
+
+  private placeMark(index: number, guess: string | undefined): boolean {
+    if (this.stored === undefined || !isSquareIndex(index) || this.stored.marks.has(index)) return false
+    this.stored.marks.set(index, guess)
+    return true
   }
 
   private save(): void {
     if (this.stored === undefined) return
     const { colours, marks } = this.stored
-    this.dependencies.storage.set(BOARD_KEY, JSON.stringify({ colours, marks: [...marks].sort((a, b) => a - b) }))
+    this.dependencies.storage.set(BOARD_KEY, JSON.stringify({ colours, marks: [...marks.keys()].sort((a, b) => a - b) }))
+    this.notify()
+  }
+
+  private notify(): void {
     for (const listener of this.listeners) listener(this)
   }
 }
@@ -100,6 +151,7 @@ export class TurnMarking {
   constructor(
     private readonly board: Board,
     readonly colour: CategoryColour,
+    private readonly placeMark: (index: number) => void,
   ) {}
 
   get markedIndex(): number | undefined {
@@ -116,7 +168,7 @@ export class TurnMarking {
     if (this.closed || this.markedIndex !== undefined) return false
     if (square === undefined || square.marked || square.colour !== this.colour) return false
     this.marked = index
-    this.board.mark(index)
+    this.placeMark(index)
     return true
   }
 
@@ -175,7 +227,7 @@ function parseStoredBoard(stored: string | null): StoredBoard | undefined {
     if (!Array.isArray(colours) || colours.length !== SQUARE_COUNT) return undefined
     if (!colours.every((colour) => COLOURS.includes(colour))) return undefined
     const marks = 'marks' in parsed && Array.isArray(parsed.marks) ? parsed.marks.filter(isSquareIndex) : []
-    return { colours, marks: new Set(marks) }
+    return { colours, marks: new Map(marks.map((index) => [index, undefined])) }
   } catch {
     return undefined
   }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { CategoryColour } from '../game/categories'
 import type { RandomSource } from '../game/dependencies'
 import { InMemoryStorage, fixedRandom } from '../game/fakes'
-import { type Board, createBoard } from './board'
+import { type Board, createBoard, type Guess } from './board'
 
 const COLOURS: CategoryColour[] = ['pink', 'blue', 'yellow', 'green', 'purple']
 
@@ -21,6 +21,13 @@ function seededRandom(seed: number): RandomSource {
     mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed
     return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296
   }
+}
+
+function markWithGuess(board: Board, index: number, text = `Guess ${index}`) {
+  board.writeGuess(text)
+  board.handInGuess()
+  board.acceptGuess()
+  board.mark(index)
 }
 
 function newBoardColours(random: RandomSource) {
@@ -122,20 +129,20 @@ describe('Free marking', () => {
   it('marks, unmarks and re-marks a square', () => {
     const board = startedBoard()
 
-    board.mark(7)
+    markWithGuess(board, 7)
     expect(markedIndexes(board)).toEqual([7])
 
     board.unmark(7)
     expect(markedIndexes(board)).toEqual([])
 
-    board.mark(7)
-    board.mark(12)
+    markWithGuess(board, 7)
+    markWithGuess(board, 12)
     expect(markedIndexes(board)).toEqual([7, 12])
   })
 
   it('leaves a free square free when it is unmarked', () => {
     const board = startedBoard()
-    board.mark(3)
+    markWithGuess(board, 3)
 
     board.unmark(9)
 
@@ -146,7 +153,7 @@ describe('Free marking', () => {
     const board = startedBoard()
     const colours = board.squares.map((square) => square.colour)
 
-    board.mark(3)
+    markWithGuess(board, 3)
 
     expect(board.squares.map((square) => square.colour)).toEqual(colours)
   })
@@ -154,21 +161,21 @@ describe('Free marking', () => {
   it('reads the Marks back from a new Board module over the same storage', () => {
     const storage = new InMemoryStorage()
     const board = startedBoard(storage)
-    board.mark(0)
-    board.mark(24)
-    board.mark(5)
+    markWithGuess(board, 0)
+    markWithGuess(board, 24)
+    markWithGuess(board, 5)
     board.unmark(5)
 
     const reopened = createBoard({ storage, random: seededRandom(2) })
 
     expect(markedIndexes(reopened)).toEqual([0, 24])
-    expect(reopened.squares).toEqual(board.squares)
+    expect(reopened.squares.map((square) => square.colour)).toEqual(board.squares.map((square) => square.colour))
   })
 
   it('clears the Marks when a new Board is started', () => {
     const storage = new InMemoryStorage()
     const board = startedBoard(storage)
-    board.mark(4)
+    markWithGuess(board, 4)
 
     board.startNew()
 
@@ -178,6 +185,9 @@ describe('Free marking', () => {
 
   it('tells subscribers about every Mark', () => {
     const board = startedBoard()
+    board.writeGuess('Queen')
+    board.handInGuess()
+    board.acceptGuess()
     const seen: number[][] = []
     board.subscribe((current) => seen.push(markedIndexes(current)))
 
@@ -196,7 +206,7 @@ describe('Bingo', () => {
   }
 
   function markAll(board: Board, indexes: number[]) {
-    for (const index of indexes) board.mark(index)
+    for (const index of indexes) markWithGuess(board, index)
   }
 
   it.each([
@@ -262,7 +272,7 @@ describe('Bingo', () => {
     const board = startedBoard()
     markAll(board, [0, 1, 2, 3, 4])
 
-    board.mark(17)
+    markWithGuess(board, 17)
 
     expect(board.squares[17].marked).toBe(true)
     expect(board.bingoLines).toEqual([[0, 1, 2, 3, 4]])
@@ -335,7 +345,7 @@ describe('Turn marking', () => {
   it('refuses a square of the Turn colour that is already marked', () => {
     const board = startedBoard()
     const [pinkSquare] = indexesOf(board, 'pink')
-    board.mark(pinkSquare)
+    markWithGuess(board, pinkSquare)
     const marking = board.openTurnMarking('pink')
 
     expect(marking.mark(pinkSquare)).toBe(false)
@@ -370,7 +380,7 @@ describe('Turn marking', () => {
   it('only undoes the Turn Mark, not earlier Marks', () => {
     const board = startedBoard()
     const [earlier, turnSquare] = indexesOf(board, 'pink')
-    board.mark(earlier)
+    markWithGuess(board, earlier)
     const marking = board.openTurnMarking('pink')
     marking.mark(turnSquare)
 
@@ -408,12 +418,12 @@ describe('Turn marking', () => {
     const board = startedBoard()
     const pinkSquares = indexesOf(board, 'pink')
     const [last, ...others] = pinkSquares
-    for (const index of others) board.mark(index)
+    for (const index of others) markWithGuess(board, index)
 
     const marking = board.openTurnMarking('pink')
     expect(marking.hasFreeSquare).toBe(true)
 
-    board.mark(last)
+    markWithGuess(board, last)
     expect(marking.hasFreeSquare).toBe(false)
     expect(board.openTurnMarking('blue').hasFreeSquare).toBe(true)
   })
@@ -439,7 +449,7 @@ describe('Starting a new Board', () => {
   it('loses Marks on a Board with Marks and no Bingo', () => {
     const board = startedBoard()
 
-    board.mark(7)
+    markWithGuess(board, 7)
 
     expect(board.startingNewLosesMarks).toBe(true)
   })
@@ -447,14 +457,14 @@ describe('Starting a new Board', () => {
   it('loses no Marks worth keeping on a Board with a Bingo', () => {
     const board = startedBoard()
 
-    for (const index of [0, 1, 2, 3, 4, 12]) board.mark(index)
+    for (const index of [0, 1, 2, 3, 4, 12]) markWithGuess(board, index)
 
     expect(board.startingNewLosesMarks).toBe(false)
   })
 
   it('loses Marks again once the Bingo is unmarked', () => {
     const board = startedBoard()
-    for (const index of [0, 1, 2, 3, 4]) board.mark(index)
+    for (const index of [0, 1, 2, 3, 4]) markWithGuess(board, index)
 
     board.unmark(2)
 
@@ -463,10 +473,168 @@ describe('Starting a new Board', () => {
 
   it('loses no Marks right after a new Board is started', () => {
     const board = startedBoard()
-    board.mark(7)
+    markWithGuess(board, 7)
 
     board.startNew()
 
     expect(board.startingNewLosesMarks).toBe(false)
+  })
+})
+
+describe('Guess', () => {
+  function startedBoard() {
+    const board = createBoard({ storage: new InMemoryStorage(), random: seededRandom(1) })
+    board.startNew()
+    return board
+  }
+
+  it('edits the draft freely', () => {
+    const board = startedBoard()
+    expect(board.guess).toEqual({ status: 'draft', text: '' })
+
+    board.writeGuess('Queen')
+    board.writeGuess('Queen 1975')
+
+    expect(board.guess).toEqual({ status: 'draft', text: 'Queen 1975' })
+  })
+
+  it('locks a handed-in Guess', () => {
+    const board = startedBoard()
+    board.writeGuess('Bohemian Rhapsody')
+
+    expect(board.handInGuess()).toBe(true)
+    board.writeGuess('Somebody to Love')
+
+    expect(board.guess).toEqual({ status: 'handedIn', text: 'Bohemian Rhapsody' })
+  })
+
+  it('hands in the Guess without surrounding spaces', () => {
+    const board = startedBoard()
+    board.writeGuess('  Queen ')
+
+    board.handInGuess()
+
+    expect(board.guess).toEqual({ status: 'handedIn', text: 'Queen' })
+  })
+
+  it.each([[''], ['   ']])('refuses to hand in a blank draft %j', (text) => {
+    const board = startedBoard()
+    board.writeGuess(text)
+
+    expect(board.handInGuess()).toBe(false)
+
+    expect(board.guess).toEqual({ status: 'draft', text })
+  })
+
+  it('earns exactly one Mark, which stores the Guess, once accepted', () => {
+    const board = startedBoard()
+    board.writeGuess('1975')
+    board.handInGuess()
+
+    board.acceptGuess()
+    expect(board.guess).toEqual({ status: 'accepted', text: '1975' })
+    board.mark(7)
+    board.mark(12)
+
+    expect(board.squares[7]).toEqual({ colour: board.squares[7].colour, marked: true, guess: '1975' })
+    expect(board.squares[12].marked).toBe(false)
+    expect(board.guess).toEqual({ status: 'draft', text: '' })
+  })
+
+  it('discards a rejected Guess', () => {
+    const board = startedBoard()
+    board.writeGuess('Freddie')
+    board.handInGuess()
+
+    board.rejectGuess()
+    board.mark(7)
+
+    expect(board.guess).toEqual({ status: 'draft', text: '' })
+    expect(board.squares[7].marked).toBe(false)
+  })
+
+  it('refuses to mark without an accepted Guess', () => {
+    const board = startedBoard()
+
+    board.mark(3)
+    board.writeGuess('Queen')
+    board.mark(3)
+    board.handInGuess()
+    board.mark(3)
+
+    expect(board.squares.some((square) => square.marked)).toBe(false)
+  })
+
+  it('only judges a handed-in Guess', () => {
+    const board = startedBoard()
+    board.writeGuess('Queen')
+
+    board.acceptGuess()
+    board.rejectGuess()
+
+    expect(board.guess).toEqual({ status: 'draft', text: 'Queen' })
+  })
+
+  it('keeps the accepted Guess when its Mark lands on an already marked square', () => {
+    const board = startedBoard()
+    markWithGuess(board, 4, 'first')
+    board.writeGuess('second')
+    board.handInGuess()
+    board.acceptGuess()
+
+    board.mark(4)
+
+    expect(board.squares[4].guess).toBe('first')
+    expect(board.guess).toEqual({ status: 'accepted', text: 'second' })
+  })
+
+  it('writes no new draft while a Guess awaits judgement or its Mark', () => {
+    const board = startedBoard()
+    board.writeGuess('Queen')
+    board.handInGuess()
+
+    board.writeGuess('ABBA')
+    expect(board.guess).toEqual({ status: 'handedIn', text: 'Queen' })
+
+    board.acceptGuess()
+    board.writeGuess('ABBA')
+    expect(board.guess).toEqual({ status: 'accepted', text: 'Queen' })
+  })
+
+  it('drops the Guess with its Mark without making it pending again', () => {
+    const board = startedBoard()
+    markWithGuess(board, 9, 'Queen')
+
+    board.unmark(9)
+
+    expect(board.squares[9]).toEqual({ colour: board.squares[9].colour, marked: false })
+    expect(board.guess).toEqual({ status: 'draft', text: '' })
+  })
+
+  it('clears the pending Guess when a new Board is started', () => {
+    const board = startedBoard()
+    board.writeGuess('Queen')
+    board.handInGuess()
+
+    board.startNew()
+
+    expect(board.guess).toEqual({ status: 'draft', text: '' })
+  })
+
+  it('tells subscribers about every change to the Guess', () => {
+    const board = startedBoard()
+    const seen: Guess[] = []
+    board.subscribe((current) => seen.push(current.guess))
+
+    board.writeGuess('Q')
+    board.handInGuess()
+    board.rejectGuess()
+
+    expect(seen).toEqual([
+      { status: 'draft', text: '' },
+      { status: 'draft', text: 'Q' },
+      { status: 'handedIn', text: 'Q' },
+      { status: 'draft', text: '' },
+    ])
   })
 })

@@ -9,8 +9,15 @@ function startedBoard(storage = new InMemoryStorage()) {
   return board
 }
 
+function markWithGuess(board: Board, index: number) {
+  board.writeGuess(`Guess ${index}`)
+  board.handInGuess()
+  board.acceptGuess()
+  board.mark(index)
+}
+
 function markAll(board: Board, indexes: number[]) {
-  for (const index of indexes) board.mark(index)
+  for (const index of indexes) markWithGuess(board, index)
 }
 
 function celebrationsOf(board: Board) {
@@ -64,7 +71,7 @@ describe('Bingo celebration', () => {
     markAll(board, [0, 1, 2, 3, 4])
 
     board.unmark(2)
-    board.mark(2)
+    markWithGuess(board, 2)
 
     expect(celebrations).toEqual([[[0, 1, 2, 3, 4]], [[0, 1, 2, 3, 4]]])
   })
@@ -74,7 +81,7 @@ describe('Bingo celebration', () => {
     const celebrations = celebrationsOf(board)
     markAll(board, [0, 1, 3, 4, 7, 12, 17, 22])
 
-    board.mark(2)
+    markWithGuess(board, 2)
 
     expect(celebrations).toEqual([
       [
@@ -90,7 +97,7 @@ describe('Bingo celebration', () => {
     const reloaded = createBoard({ storage, random: fixedRandom(0.3) })
 
     const celebrations = celebrationsOf(reloaded)
-    reloaded.mark(12)
+    markWithGuess(reloaded, 12)
 
     expect(celebrations).toEqual([])
   })
