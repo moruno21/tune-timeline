@@ -368,11 +368,8 @@
       squares={boardSquares}
       {bingoLines}
       celebrations={bingoCelebrations}
-      {guess}
-      {guessActions}
       ontoggle={toggleMark}
-      confirmStartNew={startingNewBoardLosesMarks}
-      onstartnew={() => board.startNew()}
+      newBoard={{ confirm: startingNewBoardLosesMarks, onstartnew: () => board.startNew() }}
       onclose={() => (boardOpen = false)}
     />
   {:else if turn.phase === 'idle'}
@@ -407,6 +404,7 @@
   {:else if turn.phase === 'spinning'}
     <section class="spinning">
       <Roulette categories={CATEGORIES_BY_DIFFICULTY[difficulty]} category={turn.category} />
+      <GuessField {guess} locked={guessLocked} {...guessActions} />
       {#if host !== undefined}
         <GuessList guesses={playerGuesses} revealed={false} />
       {/if}
@@ -415,6 +413,7 @@
     <section class="countdown">
       <p class="pill category" style:background="var(--sector-{categoryColour(turn.category.id)})">{turn.category.label}</p>
       <p class="status">Prepárate…</p>
+      <GuessField {guess} locked={guessLocked} {...guessActions} />
       {#if host !== undefined}
         <GuessList guesses={playerGuesses} revealed={false} />
       {/if}
@@ -433,6 +432,7 @@
         {/if}
         <button class="button primary" onclick={() => game.reveal()}>Ver carta</button>
       </div>
+      <GuessField {guess} locked={guessLocked} {...guessActions} />
       {#if host !== undefined}
         <GuessList guesses={playerGuesses} revealed={false} />
       {/if}
@@ -441,6 +441,7 @@
     <section class="card">
       <p class="pill category" style:background="var(--sector-{categoryColour(turn.category.id)})">{turn.category.label}</p>
       <SongCard card={turn.card} />
+      <GuessField {guess} locked={guessLocked} {...guessActions} />
       {#if host !== undefined}
         <GuessList guesses={playerGuesses} revealed />
       {/if}
@@ -480,16 +481,12 @@
             {bingoLines}
             celebrations={bingoCelebrations}
             {guess}
-            {guessLocked}
-            {guessActions}
             onunmark={(index) => board.unmark(index)}
             turnMarking={turnMarkingView && {
               ...turnMarkingView,
               onmark: (index) => turnMarking?.mark(index),
               onundo: () => turnMarking?.undo(),
             }}
-            confirmStartNew={startingNewBoardLosesMarks}
-            onstartnew={() => board.startNew()}
           />
         {/if}
       </div>

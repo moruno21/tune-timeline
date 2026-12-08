@@ -55,6 +55,8 @@
 
 <style>
   .guess {
+    box-sizing: border-box;
+    width: min(100%, 420px);
     display: grid;
     gap: 10px;
     text-align: left;
