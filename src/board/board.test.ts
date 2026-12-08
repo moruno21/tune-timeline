@@ -133,6 +133,15 @@ describe('Free marking', () => {
     expect(markedIndexes(board)).toEqual([7, 12])
   })
 
+  it('leaves a free square free when it is unmarked', () => {
+    const board = startedBoard()
+    board.mark(3)
+
+    board.unmark(9)
+
+    expect(markedIndexes(board)).toEqual([3])
+  })
+
   it('keeps the colours of marked squares', () => {
     const board = startedBoard()
     const colours = board.squares.map((square) => square.colour)
