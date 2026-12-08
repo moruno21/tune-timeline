@@ -508,6 +508,15 @@ describe('Guess', () => {
     expect(board.guess).toEqual({ status: 'handedIn', text: 'Bohemian Rhapsody' })
   })
 
+  it('hands in the Guess without surrounding spaces', () => {
+    const board = startedBoard()
+    board.writeGuess('  Queen ')
+
+    board.handInGuess()
+
+    expect(board.guess).toEqual({ status: 'handedIn', text: 'Queen' })
+  })
+
   it.each([[''], ['   ']])('refuses to hand in a blank draft %j', (text) => {
     const board = startedBoard()
     board.writeGuess(text)

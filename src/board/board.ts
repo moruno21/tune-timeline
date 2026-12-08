@@ -77,8 +77,8 @@ export class Board {
   }
 
   handInGuess(): boolean {
-    const { status, text } = this.pendingGuess
-    if (status !== 'draft' || text.trim() === '') return false
+    const text = this.pendingGuess.text.trim()
+    if (this.pendingGuess.status !== 'draft' || text === '') return false
     this.pendingGuess = { status: 'handedIn', text }
     this.notify()
     return true
