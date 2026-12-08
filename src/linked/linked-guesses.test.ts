@@ -35,10 +35,7 @@ async function linkedTable(guestNames: string[]) {
     random: fixedRandom(0),
     clock,
   })
-  const host = await hostLinkedGame({
-    store: database.connect(),
-    random: fixedRandom(0),
-  })
+  const host = await hostLinkedGame({ store: database.connect(), random: fixedRandom(0), now: () => 0 })
   await host.setName('Ana')
   host.mirror(game)
   const hostBoard = newBoard()

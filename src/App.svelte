@@ -75,6 +75,7 @@
   let bingoCaller = $state<string>()
   let playerGuesses = $state<PlayerGuess[]>([])
   let stopFollowingPlayers: (() => void) | undefined
+  let stopWatchingEnd: (() => void) | undefined
   let linkedTurn = $state<LinkedTurn>({ phase: 'waiting' })
   let stopFollowingTurn: (() => void) | undefined
   let stopMirroring: (() => void) | undefined
@@ -104,6 +105,7 @@
   )
   onDestroy(onNewBingo(board, () => bingoCelebrations++))
   onDestroy(() => stopFollowingPlayers?.())
+  onDestroy(() => stopWatchingEnd?.())
   onDestroy(() => stopFollowingTurn?.())
   onDestroy(() => stopMirroring?.())
 
@@ -138,7 +140,7 @@
     hostingFailed = false
     unlockAudio()
     try {
-      const linkedHost = await hostIfLinked({ game, connect: connectLinkedGameStore, random: mathRandom })
+      const linkedHost = await hostIfLinked({ game, connect: connectLinkedGameStore, random: mathRandom, now: Date.now })
       if (linkedHost === undefined) {
         void game.nextSong()
         return
@@ -164,18 +166,28 @@
     game.leave()
     stopMirroring?.()
     stopMirroring = undefined
-    host = undefined
     followPlayers(undefined)
+    void host?.leave().catch(() => {})
+    host = undefined
   }
 
   function joinedAsGuest(joined: LinkedGuest) {
     guest = joined
     joinOpen = false
     followPlayers(joined)
+    stopWatchingEnd = joined.onEnded(returnGuestHome)
     followTurn(joined)
   }
 
   function leaveAsGuest() {
+    const leaving = guest
+    returnGuestHome()
+    void leaving?.leave().catch(() => {})
+  }
+
+  function returnGuestHome() {
+    stopWatchingEnd?.()
+    stopWatchingEnd = undefined
     guest = undefined
     followPlayers(undefined)
     followTurn(undefined)
