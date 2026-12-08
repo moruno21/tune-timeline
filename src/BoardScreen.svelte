@@ -10,6 +10,7 @@
     bingoLines,
     celebrations,
     guess,
+    guessLocked = false,
     guessActions,
     notice,
     ontoggle,
@@ -21,6 +22,7 @@
     bingoLines: number[][]
     celebrations: number
     guess: Guess
+    guessLocked?: boolean
     guessActions: GuessActions
     notice?: string
     ontoggle: (index: number) => void
@@ -91,7 +93,7 @@
       </div>
     </div>
   {/if}
-  <GuessField {guess} {...guessActions} />
+  <GuessField {guess} locked={guessLocked} {...guessActions} />
   <button class="button primary close" onclick={onclose}>Listo</button>
   <NewBoard confirm={confirmStartNew} {onstartnew} />
 </section>
