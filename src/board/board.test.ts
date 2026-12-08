@@ -638,3 +638,25 @@ describe('Guess', () => {
     ])
   })
 })
+
+describe('Squares exposing their Guess', () => {
+  it('exposes the Guess of a marked Square and none for a free Square', () => {
+    const board = createBoard({ storage: new InMemoryStorage(), random: seededRandom(1) })
+    board.startNew()
+
+    markWithGuess(board, 3, 'Bohemian Rhapsody')
+
+    expect(board.squares[3].guess).toBe('Bohemian Rhapsody')
+    expect(board.squares[4]).not.toHaveProperty('guess')
+  })
+
+  it('exposes no Guess for a Mark stored before Guesses existed', () => {
+    const storage = new InMemoryStorage()
+    const colours = newBoardColours(seededRandom(1))
+    storage.set('temazo.board', JSON.stringify({ colours, marks: [6] }))
+
+    const board = createBoard({ storage, random: seededRandom(1) })
+
+    expect(board.squares[6]).toEqual({ colour: colours[6], marked: true })
+  })
+})
