@@ -199,3 +199,111 @@ describe('Join URL', () => {
     expect(joinCodeFromUrl('https://example.com/tune-timeline/')).toBeUndefined()
   })
 })
+
+describe('Announcing a Bingo', () => {
+  const TOP_ROW = [0, 1, 2, 3, 4]
+
+  function markWithAcceptedGuess(board: ReturnType<typeof createBoard>, index: number) {
+    board.writeGuess(`Guess ${index}`)
+    board.handInGuess()
+    board.acceptGuess()
+    board.mark(index)
+  }
+
+  async function table() {
+    const { phone } = phones()
+    let time = 0
+    const now = () => ++time
+    const hostPhone = phone()
+    hostPhone.board.startNew()
+    const host = await hostLinkedGame({ store: hostPhone.store, random: fixedRandom(0) })
+    await host.setName('Ana')
+    host.callBingos(hostPhone.board, now)
+    const guestPhones = ['Bea', 'Carlos'].map(() => phone())
+    const guests: LinkedGuest[] = []
+    for (const [index, name] of ['Bea', 'Carlos'].entries()) {
+      guestPhones[index].board.startNew()
+      const guest = joinedGuest(await joinLinkedGame({ ...guestPhones[index], joinCode: host.joinCode, name }))
+      guest.callBingos(guestPhones[index].board, now)
+      guests.push(guest)
+    }
+    const announced = new Map<string, string | undefined>()
+    host.subscribeBingo((caller) => announced.set('Ana', caller))
+    guests.forEach((guest, index) => guest.subscribeBingo((caller) => announced.set(['Bea', 'Carlos'][index], caller)))
+    return { boards: { Ana: hostPhone.board, Bea: guestPhones[0].board, Carlos: guestPhones[1].board }, announced }
+  }
+
+  async function settled() {
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  }
+
+  it('announces a player\'s Bingo on every phone with their name', async () => {
+    const { boards, announced } = await table()
+
+    TOP_ROW.forEach((index) => markWithAcceptedGuess(boards.Bea, index))
+    await settled()
+
+    expect(Object.fromEntries(announced)).toEqual({ Ana: 'Bea', Bea: 'Bea', Carlos: 'Bea' })
+  })
+
+  it('announces nothing before any Bingo', async () => {
+    const { boards, announced } = await table()
+
+    TOP_ROW.slice(1).forEach((index) => markWithAcceptedGuess(boards.Bea, index))
+    await settled()
+
+    expect(Object.fromEntries(announced)).toEqual({ Ana: undefined, Bea: undefined, Carlos: undefined })
+  })
+  it('shows the first Bingo called when several players call one', async () => {
+    const { boards, announced } = await table()
+
+    TOP_ROW.forEach((index) => markWithAcceptedGuess(boards.Carlos, index))
+    await settled()
+    TOP_ROW.forEach((index) => markWithAcceptedGuess(boards.Ana, index))
+    await settled()
+
+    expect(Object.fromEntries(announced)).toEqual({ Ana: 'Carlos', Bea: 'Carlos', Carlos: 'Carlos' })
+  })
+
+  it('keeps the original call when the same player completes another line', async () => {
+    const { boards, announced } = await table()
+
+    TOP_ROW.forEach((index) => markWithAcceptedGuess(boards.Bea, index))
+    await settled()
+    TOP_ROW.forEach((index) => markWithAcceptedGuess(boards.Carlos, index))
+    await settled()
+    ;[5, 10, 15, 20].forEach((index) => markWithAcceptedGuess(boards.Bea, index))
+    await settled()
+
+    expect(announced.get('Ana')).toBe('Bea')
+  })
+
+  it('withdraws a call when removing a Mark undoes the Bingo', async () => {
+    const { boards, announced } = await table()
+    TOP_ROW.forEach((index) => markWithAcceptedGuess(boards.Bea, index))
+    await settled()
+    TOP_ROW.forEach((index) => markWithAcceptedGuess(boards.Carlos, index))
+    await settled()
+
+    boards.Bea.unmark(2)
+    await settled()
+
+    expect(Object.fromEntries(announced)).toEqual({ Ana: 'Carlos', Bea: 'Carlos', Carlos: 'Carlos' })
+  })
+
+  it('does not call a Bingo the Board already had before joining', async () => {
+    const { phone } = phones()
+    const host = await hostLinkedGame({ store: phone().store, random: fixedRandom(0) })
+    const guestPhone = phone()
+    guestPhone.board.startNew()
+    TOP_ROW.forEach((index) => markWithAcceptedGuess(guestPhone.board, index))
+    const guest = joinedGuest(await joinLinkedGame({ ...guestPhone, joinCode: host.joinCode, name: 'Bea' }))
+    let announced: string | undefined
+    host.subscribeBingo((caller) => (announced = caller))
+
+    guest.callBingos(guestPhone.board, () => 1)
+    await settled()
+
+    expect(announced).toBeUndefined()
+  })
+})
