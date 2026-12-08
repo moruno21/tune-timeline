@@ -5,6 +5,7 @@
   let {
     squares,
     bingoLines,
+    notice,
     ontoggle,
     confirmStartNew,
     onstartnew,
@@ -12,6 +13,7 @@
   }: {
     squares: Square[]
     bingoLines: number[][]
+    notice?: string
     ontoggle: (index: number) => void
     confirmStartNew: boolean
     onstartnew: () => void
@@ -23,6 +25,9 @@
 
 <section class="board">
   <h2>Mi cartón</h2>
+  {#if notice}
+    <p class="notice" role="status">{notice}</p>
+  {/if}
   <ul class="grid" aria-label="Cartón">
     {#each squares as square, index (index)}
       <li>
