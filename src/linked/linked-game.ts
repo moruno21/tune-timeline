@@ -25,11 +25,21 @@ export type JoinResult =
   | { outcome: 'unknown-join-code' }
   | { outcome: 'needs-board' }
 
+export type RejoinedLinkedGame =
+  | { role: 'host'; session: LinkedHost; started: boolean }
+  | { role: 'guest'; session: LinkedGuest }
+
 type StoredPlayer = { name?: unknown; bingoCalledAt?: unknown; guess?: unknown }
 
 type StoredGuess = { handedIn: true; text?: string }
 
-type StoredGame = { hostUid: string; createdAt?: unknown; ended?: unknown; players?: Record<string, StoredPlayer> }
+type StoredGame = {
+  hostUid: string
+  createdAt?: unknown
+  ended?: unknown
+  turn?: unknown
+  players?: Record<string, StoredPlayer>
+}
 
 export async function hostLinkedGame({ store, random, now }: HostDependencies): Promise<LinkedHost> {
   const createdAt = now()
@@ -72,6 +82,24 @@ export async function joinLinkedGame({ store, board, joinCode, name }: JoinReque
   const guest = new LinkedGuest(store, normalizedCode)
   await guest.setName(name)
   return { outcome: 'joined', guest }
+}
+
+export async function rejoinLinkedGame({
+  store,
+  role,
+  joinCode,
+}: {
+  store: LinkedGameStore
+  role: 'host' | 'guest'
+  joinCode: string
+}): Promise<RejoinedLinkedGame | undefined> {
+  const game = await store.read(gamePath(joinCode))
+  if (!isStoredGame(game) || game.ended === true) return undefined
+  if (role === 'host')
+    return game.hostUid === store.uid
+      ? { role, session: new LinkedHost(store, joinCode), started: game.turn !== undefined }
+      : undefined
+  return game.players?.[store.uid] !== undefined ? { role, session: new LinkedGuest(store, joinCode) } : undefined
 }
 
 export function joinUrl(appUrl: string, joinCode: string): string {
@@ -128,6 +156,10 @@ abstract class LinkedPlayerSession {
       stopWatchingBoard()
       if (called) void this.store.write(bingoPath, null)
     }
+  }
+
+  subscribeConnection(listener: (connected: boolean) => void): () => void {
+    return this.store.subscribeConnection(listener)
   }
 
   shareGuess(board: Board): () => void {

@@ -37,6 +37,7 @@ async function linkedTable(guestCount = 1) {
   const host = await hostLinkedGame({ store: database.connect(), random: fixedRandom(0), now: () => 0 })
   const stopMirroring = host.mirror(game)
   const guestTurns: LinkedTurn[][] = []
+  const guests: LinkedGuest[] = []
   for (let index = 0; index < guestCount; index++) {
     const board = createBoard({
       storage: new InMemoryStorage(),
@@ -45,18 +46,19 @@ async function linkedTable(guestCount = 1) {
     board.startNew()
     const guest = joinedGuest(
       await joinLinkedGame({
-        store: database.connect(),
+        store: database.connect(`guest-${index}`),
         board,
         joinCode: host.joinCode,
         name: `Guest ${index}`,
       }),
     )
+    guests.push(guest)
     const turns: LinkedTurn[] = []
     guest.subscribeTurn((turn) => turns.push(turn))
     guestTurns.push(turns)
   }
   const latest = (guest = 0) => guestTurns[guest].at(-1)
-  return { database, game, clock, host, stopMirroring, latest, guestTurns }
+  return { database, game, clock, host, stopMirroring, latest, guestTurns, guests }
 }
 
 async function spin(game: ReturnType<typeof createGame>) {
@@ -156,6 +158,59 @@ describe("Guests following the Host's Turn", () => {
       phase: 'roulette',
       category: BEFORE_2000,
       difficulty: 'beginners',
+    })
+  })
+
+  it("shows a Guest joining after the Reveal the Turn's Card", async () => {
+    const { database, game, clock, host } = await linkedTable(0)
+    await playSnippet(game, clock)
+    game.reveal()
+    const board = createBoard({
+      storage: new InMemoryStorage(),
+      random: fixedRandom(0.3),
+    })
+    board.startNew()
+
+    const guest = joinedGuest(
+      await joinLinkedGame({
+        store: database.connect(),
+        board,
+        joinCode: host.joinCode,
+        name: 'Late',
+      }),
+    )
+    let turn: LinkedTurn | undefined
+    guest.subscribeTurn((current) => (turn = current))
+
+    expect(turn).toEqual({
+      phase: 'reveal',
+      category: BEFORE_2000,
+      difficulty: 'beginners',
+      card: { artist: 'Queen', year: 1975, title: 'Bohemian Rhapsody' },
+    })
+  })
+
+  it('shows a Guest that lost the connection a hint, and the current Turn once it returns', async () => {
+    const { database, game, clock, guests, latest } = await linkedTable()
+    const connection: boolean[] = []
+    guests[0].subscribeConnection((connected) => connection.push(connected))
+    await spin(game)
+
+    database.setOnline('guest-0', false)
+    await playSnippet(game, clock)
+    game.reveal()
+
+    expect(connection.at(-1)).toBe(false)
+    expect(latest()?.phase).toBe('roulette')
+
+    database.setOnline('guest-0', true)
+
+    expect(connection).toEqual([true, false, true])
+    expect(latest()).toEqual({
+      phase: 'reveal',
+      category: BEFORE_2000,
+      difficulty: 'beginners',
+      card: { artist: 'Queen', year: 1975, title: 'Bohemian Rhapsody' },
     })
   })
 
