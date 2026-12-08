@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { CategoryColour } from '../game/categories'
 import type { RandomSource } from '../game/dependencies'
 import { InMemoryStorage, fixedRandom } from '../game/fakes'
-import { createBoard } from './board'
+import { type Board, createBoard } from './board'
 
 const COLOURS: CategoryColour[] = ['pink', 'blue', 'yellow', 'green', 'purple']
 
@@ -101,5 +101,80 @@ describe('Board', () => {
     board.startNew()
 
     expect(seen).toEqual([false, true])
+  })
+})
+
+describe('Free marking', () => {
+  function startedBoard(storage = new InMemoryStorage()) {
+    const board = createBoard({ storage, random: seededRandom(1) })
+    board.startNew()
+    return board
+  }
+
+  function markedIndexes(board: Board) {
+    return board.squares.flatMap((square, index) => (square.marked ? [index] : []))
+  }
+
+  it('starts a new Board with no Marks', () => {
+    expect(markedIndexes(startedBoard())).toEqual([])
+  })
+
+  it('marks, unmarks and re-marks a square', () => {
+    const board = startedBoard()
+
+    board.mark(7)
+    expect(markedIndexes(board)).toEqual([7])
+
+    board.unmark(7)
+    expect(markedIndexes(board)).toEqual([])
+
+    board.mark(7)
+    board.mark(12)
+    expect(markedIndexes(board)).toEqual([7, 12])
+  })
+
+  it('keeps the colours of marked squares', () => {
+    const board = startedBoard()
+    const colours = board.squares.map((square) => square.colour)
+
+    board.mark(3)
+
+    expect(board.squares.map((square) => square.colour)).toEqual(colours)
+  })
+
+  it('reads the Marks back from a new Board module over the same storage', () => {
+    const storage = new InMemoryStorage()
+    const board = startedBoard(storage)
+    board.mark(0)
+    board.mark(24)
+    board.mark(5)
+    board.unmark(5)
+
+    const reopened = createBoard({ storage, random: seededRandom(2) })
+
+    expect(markedIndexes(reopened)).toEqual([0, 24])
+    expect(reopened.squares).toEqual(board.squares)
+  })
+
+  it('clears the Marks when a new Board is started', () => {
+    const storage = new InMemoryStorage()
+    const board = startedBoard(storage)
+    board.mark(4)
+
+    board.startNew()
+
+    expect(markedIndexes(board)).toEqual([])
+    expect(markedIndexes(createBoard({ storage, random: seededRandom(2) }))).toEqual([])
+  })
+
+  it('tells subscribers about every Mark', () => {
+    const board = startedBoard()
+    const seen: number[][] = []
+    board.subscribe((current) => seen.push(markedIndexes(current)))
+
+    board.mark(2)
+    board.unmark(2)
+
+    expect(seen).toEqual([[], [2], []])
   })
 })

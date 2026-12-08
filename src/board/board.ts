@@ -1,7 +1,9 @@
 import type { CategoryColour } from '../game/categories'
 import type { KeyValueStorage, RandomSource } from '../game/dependencies'
 
-export type Square = { colour: CategoryColour }
+export type Square = { colour: CategoryColour; marked: boolean }
+
+type StoredBoard = { colours: CategoryColour[]; marks: Set<number> }
 
 export type BoardDependencies = {
   storage: KeyValueStorage
@@ -29,19 +31,21 @@ export function createBoard(dependencies: BoardDependencies): Board {
 }
 
 export class Board {
-  private colours: CategoryColour[] | undefined
+  private stored: StoredBoard | undefined
   private readonly listeners = new Set<(board: Board) => void>()
 
   constructor(private readonly dependencies: BoardDependencies) {
-    this.colours = parseStoredBoard(dependencies.storage.get(BOARD_KEY))
+    this.stored = parseStoredBoard(dependencies.storage.get(BOARD_KEY))
   }
 
   get exists(): boolean {
-    return this.colours !== undefined
+    return this.stored !== undefined
   }
 
   get squares(): Square[] {
-    return (this.colours ?? []).map((colour) => ({ colour }))
+    if (this.stored === undefined) return []
+    const { colours, marks } = this.stored
+    return colours.map((colour, index) => ({ colour, marked: marks.has(index) }))
   }
 
   subscribe(listener: (board: Board) => void): () => void {
@@ -51,8 +55,26 @@ export class Board {
   }
 
   startNew(): void {
-    this.colours = generateColours(this.dependencies.random)
-    this.dependencies.storage.set(BOARD_KEY, JSON.stringify({ colours: this.colours }))
+    this.stored = { colours: generateColours(this.dependencies.random), marks: new Set() }
+    this.save()
+  }
+
+  mark(index: number): void {
+    if (this.stored === undefined || !isSquareIndex(index) || this.stored.marks.has(index)) return
+    this.stored.marks.add(index)
+    this.save()
+  }
+
+  unmark(index: number): void {
+    if (this.stored === undefined || !this.stored.marks.has(index)) return
+    this.stored.marks.delete(index)
+    this.save()
+  }
+
+  private save(): void {
+    if (this.stored === undefined) return
+    const { colours, marks } = this.stored
+    this.dependencies.storage.set(BOARD_KEY, JSON.stringify({ colours, marks: [...marks].sort((a, b) => a - b) }))
     for (const listener of this.listeners) listener(this)
   }
 }
@@ -91,7 +113,7 @@ function shuffled<T>(items: readonly T[], random: RandomSource): T[] {
   return result
 }
 
-function parseStoredBoard(stored: string | null): CategoryColour[] | undefined {
+function parseStoredBoard(stored: string | null): StoredBoard | undefined {
   if (stored === null) return undefined
   try {
     const parsed: unknown = JSON.parse(stored)
@@ -99,10 +121,15 @@ function parseStoredBoard(stored: string | null): CategoryColour[] | undefined {
     const { colours } = parsed
     if (!Array.isArray(colours) || colours.length !== SQUARE_COUNT) return undefined
     if (!colours.every((colour) => COLOURS.includes(colour))) return undefined
-    return colours
+    const marks = 'marks' in parsed && Array.isArray(parsed.marks) ? parsed.marks.filter(isSquareIndex) : []
+    return { colours, marks: new Set(marks) }
   } catch {
     return undefined
   }
+}
+
+function isSquareIndex(value: unknown): value is number {
+  return Number.isInteger(value) && (value as number) >= 0 && (value as number) < SQUARE_COUNT
 }
 
 function range(length: number): number[] {

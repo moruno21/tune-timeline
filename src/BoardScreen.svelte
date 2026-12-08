@@ -1,14 +1,27 @@
 <script lang="ts">
   import type { Square } from './board/board'
 
-  let { squares, onclose }: { squares: Square[]; onclose: () => void } = $props()
+  let {
+    squares,
+    ontoggle,
+    onclose,
+  }: { squares: Square[]; ontoggle: (index: number) => void; onclose: () => void } = $props()
 </script>
 
 <section class="board">
   <h2>Mi cartón</h2>
   <ul class="grid" aria-label="Cartón">
     {#each squares as square, index (index)}
-      <li class="square" style:background="var(--sector-{square.colour})"></li>
+      <li>
+        <button
+          class="square"
+          class:marked={square.marked}
+          style:background="var(--sector-{square.colour})"
+          aria-label="Casilla {index + 1}"
+          aria-pressed={square.marked}
+          onclick={() => ontoggle(index)}
+        ></button>
+      </li>
     {/each}
   </ul>
   <button class="button primary close" onclick={onclose}>Listo</button>
@@ -41,9 +54,41 @@
   }
 
   .square {
+    position: relative;
+    display: block;
+    width: 100%;
     aspect-ratio: 1;
+    padding: 0;
+    border: 0;
     border-radius: 10px;
     box-shadow: inset 0 -4px 0 rgb(18 8 46 / 0.2);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .square:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+  }
+
+  .square.marked::before,
+  .square.marked::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 80%;
+    height: 12%;
+    border-radius: 999px;
+    background: var(--ink);
+  }
+
+  .square.marked::before {
+    transform: translate(-50%, -50%) rotate(45deg);
+  }
+
+  .square.marked::after {
+    transform: translate(-50%, -50%) rotate(-45deg);
   }
 
   .close {
