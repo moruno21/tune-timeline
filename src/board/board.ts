@@ -105,8 +105,8 @@ export class TurnMarking {
     const square = this.board.squares[index]
     if (this.closed || this.markedIndex !== undefined) return false
     if (square === undefined || square.marked || square.colour !== this.colour) return false
-    this.board.mark(index)
     this.marked = index
+    this.board.mark(index)
     return true
   }
 

@@ -214,6 +214,19 @@ describe('Turn marking', () => {
     expect(marking.markedIndex).toBe(pinkSquare)
   })
 
+  it('tells subscribers about the Turn Mark once it is recorded', () => {
+    const board = startedBoard()
+    const [pinkSquare] = indexesOf(board, 'pink')
+    const marking = board.openTurnMarking('pink')
+    const seen: (number | undefined)[] = []
+    board.subscribe(() => seen.push(marking.markedIndex))
+
+    marking.mark(pinkSquare)
+    marking.undo()
+
+    expect(seen).toEqual([undefined, pinkSquare, undefined])
+  })
+
   it('refuses a square of another colour', () => {
     const board = startedBoard()
     const [blueSquare] = indexesOf(board, 'blue')
