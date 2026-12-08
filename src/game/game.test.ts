@@ -411,15 +411,30 @@ describe('Draw order', () => {
     expect(game.turn).toEqual({ phase: 'exhausted' })
   })
 
-  it('goes back home with a fresh draw order of every Song on "Barajar de nuevo" from the exhausted screen', async () => {
+  it('spins the Roulette without going back home on "Barajar de nuevo" from the exhausted screen', async () => {
+    const { game, clock } = setupSmallDeck()
+    await drawTitles(game, clock, 4)
+    await game.nextSong()
+    const turns: Turn[] = []
+    game.subscribe((turn) => turns.push(turn))
+
+    game.reshuffle()
+
+    expect(turns.map((turn) => turn.phase)).toEqual(['exhausted', 'spinning'])
+  })
+
+  it('plays a fresh draw order of every Song after "Barajar de nuevo" from the exhausted screen', async () => {
     const { game, clock } = setupSmallDeck()
     await drawTitles(game, clock, 4)
     await game.nextSong()
 
-    game.reshuffle()
+    const turnStarted = game.reshuffle()
+    await clock.run(6000)
+    await turnStarted
+    game.reveal()
+    const firstTitle = game.turn.phase === 'revealed' ? game.turn.card.title : undefined
 
-    expect(game.turn).toEqual({ phase: 'idle' })
-    expect([...(await drawTitles(game, clock, 4))].sort()).toEqual(SMALL_DECK_TITLES)
+    expect([firstTitle, ...(await drawTitles(game, clock, 3))].sort()).toEqual(SMALL_DECK_TITLES)
   })
 
   it('creates a fresh draw order of every Song on "Barajar de nuevo" from settings mid-Deck', async () => {
@@ -972,10 +987,14 @@ describe('Included Decks', () => {
     game.setDeckSelected('latin', false)
     const firstRound = await drawUntilExhausted(game, clock)
 
-    game.reshuffle()
+    const turnStarted = game.reshuffle()
+    await clock.run(6000)
+    await turnStarted
+    game.reveal()
+    const firstTitle = game.turn.phase === 'revealed' ? game.turn.card.title : undefined
 
     expect(firstRound.sort()).toEqual(['Song B', 'Song C'])
-    expect((await drawUntilExhausted(game, clock)).sort()).toEqual(['Song B', 'Song C'])
+    expect([firstTitle, ...(await drawUntilExhausted(game, clock))].sort()).toEqual(['Song B', 'Song C'])
   })
 
   it('does not start a turn when the selection allows no Song', async () => {
