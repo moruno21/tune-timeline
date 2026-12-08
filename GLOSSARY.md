@@ -29,7 +29,7 @@ The revealed face of a Song, showing artist, year and title.
 _Avoid_: Answer, result
 
 **Card colour**:
-The colour of a Card, set by its Song's decade: one colour per decade, with every Song before 1960 sharing one. It is the only colour code in the game; Decks have no colour of their own.
+The colour of a Card, set by its Song's decade: one colour per decade, with every Song before 1960 sharing one. Decks have no colour of their own.
 _Avoid_: Decade colour, Deck colour
 
 **Reveal**:
@@ -47,6 +47,10 @@ _Avoid_: Wheel, disco ball, spinner
 **Category**:
 What players must guess about the current Song, such as its decade, its exact year or its title; one Category is picked per turn.
 _Avoid_: Question, challenge, mode
+
+**Category colour**:
+The colour with which Hitster Bingo identifies a Category; a Category keeps the same colour in both Difficulties.
+_Avoid_: Sector colour, wheel colour
 
 **Difficulty**:
 The set of five Categories the Roulette spins over: Beginners or Experts, mirroring the two sides of the official Hitster Bingo disco ball.
