@@ -231,8 +231,7 @@ label:has(input:focus-visible) {
   width: min(84vw, 340px);
 }
 
-.next,
-.mark-turn {
+.next {
   width: min(84vw, 340px);
   min-height: 64px;
 }
