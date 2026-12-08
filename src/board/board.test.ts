@@ -418,3 +418,55 @@ describe('Turn marking', () => {
     expect(board.openTurnMarking('blue').hasFreeSquare).toBe(true)
   })
 })
+
+describe('Starting a new Board', () => {
+  function startedBoard() {
+    const board = createBoard({ storage: new InMemoryStorage(), random: seededRandom(1) })
+    board.startNew()
+    return board
+  }
+
+  it('loses no Marks without a Board', () => {
+    const board = createBoard({ storage: new InMemoryStorage(), random: seededRandom(1) })
+
+    expect(board.startingNewLosesMarks).toBe(false)
+  })
+
+  it('loses no Marks on an empty Board', () => {
+    expect(startedBoard().startingNewLosesMarks).toBe(false)
+  })
+
+  it('loses Marks on a Board with Marks and no Bingo', () => {
+    const board = startedBoard()
+
+    board.mark(7)
+
+    expect(board.startingNewLosesMarks).toBe(true)
+  })
+
+  it('loses no Marks worth keeping on a Board with a Bingo', () => {
+    const board = startedBoard()
+
+    for (const index of [0, 1, 2, 3, 4, 12]) board.mark(index)
+
+    expect(board.startingNewLosesMarks).toBe(false)
+  })
+
+  it('loses Marks again once the Bingo is unmarked', () => {
+    const board = startedBoard()
+    for (const index of [0, 1, 2, 3, 4]) board.mark(index)
+
+    board.unmark(2)
+
+    expect(board.startingNewLosesMarks).toBe(true)
+  })
+
+  it('loses no Marks right after a new Board is started', () => {
+    const board = startedBoard()
+    board.mark(7)
+
+    board.startNew()
+
+    expect(board.startingNewLosesMarks).toBe(false)
+  })
+})

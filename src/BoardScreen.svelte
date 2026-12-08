@@ -2,6 +2,7 @@
   import { untrack } from 'svelte'
   import BingoCelebration from './BingoCelebration.svelte'
   import type { Square } from './board/board'
+  import NewBoard from './NewBoard.svelte'
 
   let {
     squares,
@@ -9,6 +10,8 @@
     celebrations,
     notice,
     ontoggle,
+    confirmStartNew,
+    onstartnew,
     onclose,
   }: {
     squares: Square[]
@@ -16,6 +19,8 @@
     celebrations: number
     notice?: string
     ontoggle: (index: number) => void
+    confirmStartNew: boolean
+    onstartnew: () => void
     onclose: () => void
   } = $props()
 
@@ -50,6 +55,7 @@
     {/each}
   </ul>
   <button class="button primary close" onclick={onclose}>Listo</button>
+  <NewBoard confirm={confirmStartNew} {onstartnew} />
 </section>
 
 <style>

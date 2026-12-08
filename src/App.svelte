@@ -34,6 +34,7 @@
   let boardOpen = $state(false)
   let boardSquares = $state<Square[]>(board.squares)
   let bingoLines = $state<number[][]>(board.bingoLines)
+  let startingNewBoardLosesMarks = $state(board.startingNewLosesMarks)
   let bingoCelebrations = $state(0)
   let difficulty = $state<Difficulty>(game.difficulty)
   let allowedSongCount = $state(game.allowedSongCount)
@@ -55,6 +56,7 @@
     board.subscribe((current) => {
       boardSquares = current.squares
       bingoLines = current.bingoLines
+      startingNewBoardLosesMarks = current.startingNewLosesMarks
       readTurnMarking()
     }),
   )
@@ -136,6 +138,8 @@
       {bingoLines}
       celebrations={bingoCelebrations}
       ontoggle={toggleMark}
+      confirmStartNew={startingNewBoardLosesMarks}
+      onstartnew={() => board.startNew()}
       onclose={() => (boardOpen = false)}
     />
   {:else if turn.phase === 'idle'}
@@ -214,6 +218,8 @@
           onmark: (index) => turnMarking?.mark(index),
           onundo: () => turnMarking?.undo(),
         }}
+        confirmStartNew={startingNewBoardLosesMarks}
+        onstartnew={() => board.startNew()}
       />
     {/if}
   {/if}

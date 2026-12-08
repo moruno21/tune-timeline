@@ -16,12 +16,16 @@
     celebrations,
     onunmark,
     turnMarking,
+    confirmStartNew,
+    onstartnew,
   }: {
     squares: Square[]
     bingoLines: number[][]
     celebrations: number
     onunmark: (index: number) => void
     turnMarking?: TurnMarkingView
+    confirmStartNew: boolean
+    onstartnew: () => void
   } = $props()
 
   let dialog: HTMLDialogElement
@@ -60,7 +64,16 @@
 
 <dialog bind:this={dialog} class="sheet" aria-label="Mi cartón" onclose={() => (open = false)}>
   {#if open}
-    <BoardScreen {squares} {bingoLines} {celebrations} {notice} ontoggle={toggle} onclose={() => dialog.close()} />
+    <BoardScreen
+      {squares}
+      {bingoLines}
+      {celebrations}
+      {notice}
+      ontoggle={toggle}
+      {confirmStartNew}
+      {onstartnew}
+      onclose={() => dialog.close()}
+    />
   {/if}
 </dialog>
 

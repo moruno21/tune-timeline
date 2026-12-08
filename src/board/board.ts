@@ -54,6 +54,10 @@ export class Board {
     return LINES.filter((line) => line.every((index) => marks.has(index))).map((line) => [...line])
   }
 
+  get startingNewLosesMarks(): boolean {
+    return (this.stored?.marks.size ?? 0) > 0 && this.bingoLines.length === 0
+  }
+
   subscribe(listener: (board: Board) => void): () => void {
     this.listeners.add(listener)
     listener(this)
