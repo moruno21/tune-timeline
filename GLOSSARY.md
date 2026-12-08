@@ -24,6 +24,22 @@ _Avoid_: Era, period
 One session of play, from starting it on the home screen until players leave it to return there; it plays with the Difficulty, Decks and Decade filter chosen before it started, which cannot change while it lasts. A Song drawn in one Game is not drawn again in the next until the Decks are reshuffled.
 _Avoid_: Partida, session, round, match
 
+**Linked Game**:
+A Game the Host chooses to link before it starts, so other phones can join it with its Join code and every player follows the same Turn on their own phone; after the Reveal every phone shows each player's handed-in Guess. Whether a Game is linked cannot change while it lasts, and a Game that is not linked is played exactly as before.
+_Avoid_: Online game, room, lobby, sala
+
+**Host**:
+The phone that starts and runs a Linked Game: it plays the Snippet, spins the Roulette and triggers the Reveal. Its player plays like everyone else. When the Host leaves, the Linked Game ends for everyone.
+_Avoid_: Admin, master, anfitrión
+
+**Guest**:
+A phone that has joined a Linked Game under its player's name; it follows the Host's Turn and hands in its Guesses, but cannot drive the Game.
+_Avoid_: Client, follower, invitado
+
+**Join code**:
+The short code, also shown as a QR, that the Host shares so Guests can join its Linked Game.
+_Avoid_: Room code, PIN, código de sala
+
 **Turn**:
 One Song's passage through a Game: the Roulette, the Snippet and the Reveal. A Song only counts as drawn once its Card has been revealed.
 _Avoid_: Round, play
