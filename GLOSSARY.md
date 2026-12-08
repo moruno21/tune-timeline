@@ -63,3 +63,15 @@ _Avoid_: Sector colour, wheel colour
 **Difficulty**:
 The set of five Categories the Roulette spins over: Beginners or Experts, mirroring the two sides of the official Hitster Bingo disco ball.
 _Avoid_: Side, level
+
+**Board**:
+A player's bingo grid on their own phone: 5×5 squares painted with the Category colours, five of each, with at most two squares of the same colour in any row, column or diagonal. It belongs to the device, not to a Game, and lasts until the player starts a new one.
+_Avoid_: Card, scorecard, tablero
+
+**Mark**:
+A crossed square on a Board, made by a player who guessed the Turn's Category right; it can be removed again.
+_Avoid_: Cross, tick, point
+
+**Bingo**:
+A full row, column or diagonal of Marks on a Board; the first player to call one wins.
+_Avoid_: Line, win
