@@ -1,18 +1,11 @@
 <script lang="ts">
-  import type { Category } from './game/categories'
+  import { categoryColour, type Category } from './game/categories'
 
   let { categories, category }: { categories: readonly Category[]; category: Category } = $props()
 
   const RADIUS = 96
   const LABEL_RADIUS = 58
   const FULL_TURNS = 5
-  const SECTOR_COLOURS = [
-    'var(--sector-red)',
-    'var(--sector-blue)',
-    'var(--sector-yellow)',
-    'var(--sector-green)',
-    'var(--sector-purple)',
-  ]
 
   const sectorAngle = $derived(360 / categories.length)
   const landingIndex = $derived(Math.max(0, categories.findIndex((candidate) => candidate.id === category.id)))
@@ -42,14 +35,14 @@
     <circle class="rim" r="102" />
     <g class="wheel" style:--landing-rotation="{landingRotation}deg">
       {#each categories as sector, index (sector.id)}
-        <path class="sector" d={sectorPath(index)} style:fill={SECTOR_COLOURS[index % SECTOR_COLOURS.length]} />
+        <path class="sector" d={sectorPath(index)} style:fill="var(--sector-{categoryColour(sector.id)})" />
         <text transform={labelTransform(index)}>{sector.label}</text>
       {/each}
     </g>
     <circle class="hub" r="14" />
     <path class="pointer" d="M -11 -116 L 11 -116 L 0 -90 Z" />
   </svg>
-  <p class="landed" aria-live="polite">{category.label}</p>
+  <p class="landed" aria-live="polite" style:background="var(--sector-{categoryColour(category.id)})">{category.label}</p>
 </div>
 
 <style>
@@ -105,12 +98,14 @@
 
   .landed {
     margin: 0;
+    padding: 6px 24px;
+    border-radius: var(--radius-pill);
     font-family: var(--font-display);
     font-size: clamp(2.2rem, 11vw, 3rem);
     line-height: 1.05;
     text-align: center;
-    color: var(--text);
-    text-shadow: 0 4px 0 rgb(18 8 46 / 0.35);
+    color: var(--ink);
+    box-shadow: 0 4px 0 rgb(18 8 46 / 0.35);
     animation: land 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) 2.4s both;
   }
 

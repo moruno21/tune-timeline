@@ -12,7 +12,7 @@ const QUEEN_DECK_CSV = `type,url,top,center,bottom
 song,https://open.spotify.com/track/4u7EnebtmKWzUH433cf5Qv,Bohemian Rhapsody,1975,Queen
 song,https://open.spotify.com/track/5ChkMS8OtdzJeqyybCc9R5,Billie Jean,1982,Michael Jackson`
 
-const SOLO_OR_GROUP = { id: 'solo-or-group', label: '¿Solista o grupo?' }
+const BEFORE_2000 = { id: 'before-2000', label: '¿Antes del 2000?' }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 
@@ -51,7 +51,7 @@ describe('Game', () => {
     clock.advance(2999)
     await settle()
 
-    expect(game.turn).toEqual({ phase: 'spinning', category: SOLO_OR_GROUP })
+    expect(game.turn).toEqual({ phase: 'spinning', category: BEFORE_2000 })
   })
 
   it('counts down without revealing the Song once the 3-second spin ends, keeping the Category', async () => {
@@ -64,7 +64,7 @@ describe('Game', () => {
     clock.advance(2999)
     await settle()
 
-    expect(game.turn).toEqual({ phase: 'countdown', category: SOLO_OR_GROUP })
+    expect(game.turn).toEqual({ phase: 'countdown', category: BEFORE_2000 })
   })
 
   it('plays the Snippet of a Song found on iTunes once the spin and the 3-second countdown end', async () => {
@@ -79,7 +79,7 @@ describe('Game', () => {
 
     expect(game.turn).toEqual({
       phase: 'playing',
-      category: SOLO_OR_GROUP,
+      category: BEFORE_2000,
       snippetUrl: BOHEMIAN_RHAPSODY_SNIPPET,
       playback: 'running',
       take: 1,
@@ -87,9 +87,9 @@ describe('Game', () => {
   })
 
   it.each([
-    [0, { id: 'solo-or-group', label: '¿Solista o grupo?' }],
-    [0.2, { id: 'before-2000', label: '¿Antes del 2000?' }],
-    [0.4, { id: 'year-within-4', label: 'Año ±4' }],
+    [0, { id: 'before-2000', label: '¿Antes del 2000?' }],
+    [0.2, { id: 'year-within-4', label: 'Año ±4' }],
+    [0.4, { id: 'solo-or-group', label: '¿Solista o grupo?' }],
     [0.6, { id: 'decade', label: 'Década' }],
     [0.99, { id: 'year-within-2', label: 'Año ±2' }],
   ])('lands the Roulette on the Beginners Category the random source picks (%s)', async (randomValue, category) => {
@@ -107,7 +107,7 @@ describe('Game', () => {
 
     game.nextSong()
 
-    expect(game.turn).toEqual({ phase: 'spinning', category: SOLO_OR_GROUP })
+    expect(game.turn).toEqual({ phase: 'spinning', category: BEFORE_2000 })
   })
 
   it('pauses the Snippet on "Parar", keeping the Category', async () => {
@@ -116,7 +116,7 @@ describe('Game', () => {
 
     game.pause()
 
-    expect(game.turn).toMatchObject({ phase: 'playing', category: SOLO_OR_GROUP, playback: 'paused', take: 1 })
+    expect(game.turn).toMatchObject({ phase: 'playing', category: BEFORE_2000, playback: 'paused', take: 1 })
   })
 
   it('resumes the paused Snippet from the same position on "Seguir", keeping the Category', async () => {
@@ -126,7 +126,7 @@ describe('Game', () => {
 
     game.resume()
 
-    expect(game.turn).toMatchObject({ phase: 'playing', category: SOLO_OR_GROUP, playback: 'running', take: 1 })
+    expect(game.turn).toMatchObject({ phase: 'playing', category: BEFORE_2000, playback: 'running', take: 1 })
   })
 
   it('stays on the playing screen when the Snippet ends on its own', async () => {
@@ -137,7 +137,7 @@ describe('Game', () => {
 
     expect(game.turn).toEqual({
       phase: 'playing',
-      category: SOLO_OR_GROUP,
+      category: BEFORE_2000,
       snippetUrl: BOHEMIAN_RHAPSODY_SNIPPET,
       playback: 'ended',
       take: 1,
@@ -157,7 +157,7 @@ describe('Game', () => {
 
     expect(game.turn).toEqual({
       phase: 'playing',
-      category: SOLO_OR_GROUP,
+      category: BEFORE_2000,
       snippetUrl: BOHEMIAN_RHAPSODY_SNIPPET,
       playback: 'running',
       take: 2,
@@ -172,7 +172,7 @@ describe('Game', () => {
 
     expect(game.turn).toEqual({
       phase: 'revealed',
-      category: SOLO_OR_GROUP,
+      category: BEFORE_2000,
       card: { artist: 'Queen', year: 1975, title: 'Bohemian Rhapsody' },
     })
   })
@@ -184,7 +184,7 @@ describe('Game', () => {
 
     game.nextSong()
 
-    expect(game.turn).toEqual({ phase: 'spinning', category: SOLO_OR_GROUP })
+    expect(game.turn).toEqual({ phase: 'spinning', category: BEFORE_2000 })
   })
 
   it('ignores "Siguiente canción" while the Roulette is spinning', async () => {
@@ -250,7 +250,7 @@ describe('Game', () => {
 
     game.nextSong()
 
-    expect(game.turn).toEqual({ phase: 'spinning', category: SOLO_OR_GROUP })
+    expect(game.turn).toEqual({ phase: 'spinning', category: BEFORE_2000 })
   })
 })
 
@@ -262,11 +262,11 @@ describe('Difficulty', () => {
   })
 
   it.each([
-    [0, { id: 'title', label: 'Título' }],
-    [0.2, { id: 'exact-year', label: 'Año exacto' }],
-    [0.4, { id: 'artist', label: 'Artista' }],
+    [0, { id: 'exact-year', label: 'Año exacto' }],
+    [0.2, { id: 'year-within-3', label: 'Año ±3' }],
+    [0.4, { id: 'title', label: 'Título' }],
     [0.6, { id: 'decade', label: 'Década' }],
-    [0.99, { id: 'year-within-3', label: 'Año ±3' }],
+    [0.99, { id: 'artist', label: 'Artista' }],
   ])('lands the Roulette on the Experts Category the random source picks (%s)', async (randomValue, category) => {
     const { game } = setup(fixedRandom(randomValue))
 
@@ -285,7 +285,7 @@ describe('Difficulty', () => {
     game.nextSong()
 
     expect(game.difficulty).toBe('experts')
-    expect(game.turn).toEqual({ phase: 'spinning', category: { id: 'title', label: 'Título' } })
+    expect(game.turn).toEqual({ phase: 'spinning', category: { id: 'exact-year', label: 'Año exacto' } })
   })
 
   it('falls back to Beginners when the stored Difficulty is unreadable', () => {
@@ -309,8 +309,8 @@ describe('Difficulty', () => {
     game.reveal()
     game.nextSong()
 
-    expect(categoryAfterChange).toEqual(SOLO_OR_GROUP)
-    expect(game.turn).toEqual({ phase: 'spinning', category: { id: 'title', label: 'Título' } })
+    expect(categoryAfterChange).toEqual(BEFORE_2000)
+    expect(game.turn).toEqual({ phase: 'spinning', category: { id: 'exact-year', label: 'Año exacto' } })
   })
 })
 
