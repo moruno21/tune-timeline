@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
   import { onNewBingo } from './board/bingo-celebration'
+  import BingoAnnouncement from './BingoAnnouncement.svelte'
   import { createBoard, type Guess, type Square, type TurnMarking } from './board/board'
   import BoardScreen from './BoardScreen.svelte'
   import BoardSheet from './BoardSheet.svelte'
@@ -69,6 +70,7 @@
   let hostingFailed = $state(false)
   let guest = $state<LinkedGuest>()
   let linkedPlayers = $state<LinkedPlayer[]>([])
+  let bingoCaller = $state<string>()
   let stopFollowingPlayers: (() => void) | undefined
   let linkedTurn = $state<LinkedTurn>({ phase: 'waiting' })
   let stopFollowingTurn: (() => void) | undefined
@@ -110,8 +112,18 @@
 
   function followPlayers(session: LinkedHost | LinkedGuest | undefined) {
     stopFollowingPlayers?.()
-    stopFollowingPlayers = session?.subscribePlayers((players) => (linkedPlayers = players))
     linkedPlayers = []
+    bingoCaller = undefined
+    if (session === undefined) {
+      stopFollowingPlayers = undefined
+      return
+    }
+    const stops = [
+      session.subscribePlayers((players) => (linkedPlayers = players)),
+      session.subscribeBingo((caller) => (bingoCaller = caller)),
+      session.callBingos(board, Date.now),
+    ]
+    stopFollowingPlayers = () => stops.forEach((stop) => stop())
   }
 
   async function startGame() {
@@ -358,6 +370,9 @@
       {/if}
       <button class="button primary next" onclick={startTurn}>Siguiente canción</button>
     </section>
+  {/if}
+  {#if bingoCaller !== undefined && (guest !== undefined || (host !== undefined && hostStarted))}
+    <BingoAnnouncement caller={bingoCaller} />
   {/if}
   {#if turn.phase !== 'idle'}
     <LeaveGame confirm={turn.phase !== 'exhausted' && turn.phase !== 'offline'} onleave={leaveGame} />
