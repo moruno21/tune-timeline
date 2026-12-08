@@ -2,19 +2,30 @@ import type { LinkedGameStore } from './linked-game-store'
 
 type Node = { [key: string]: unknown }
 
-type Subscription = { segments: string[]; listener: (value: unknown) => void }
+type Subscription = { uid: string; segments: string[]; listener: (value: unknown) => void }
+
+type Connection = {
+  online: boolean
+  pendingWrites: { segments: string[]; value: unknown }[]
+  connectionListeners: Set<(connected: boolean) => void>
+}
 
 export class InMemoryLinkedGameDatabase {
   private root: Node = {}
   private readonly subscriptions = new Set<Subscription>()
+  private readonly connectionsByUid = new Map<string, Connection>()
   private connections = 0
 
   connect(uid = `player-${this.connections + 1}`): LinkedGameStore {
     this.connections++
+    const connection = this.connectionOf(uid)
     return {
       uid,
       read: async (path) => this.valueAt(segmentsOf(path)),
-      write: async (path, value) => this.write(segmentsOf(path), value),
+      write: async (path, value) => {
+        if (connection.online) this.write(segmentsOf(path), value)
+        else connection.pendingWrites.push({ segments: segmentsOf(path), value })
+      },
       claim: async (path, value) => {
         const segments = segmentsOf(path)
         if (this.valueAt(segments) !== null) return false
@@ -22,16 +33,42 @@ export class InMemoryLinkedGameDatabase {
         return true
       },
       subscribe: (path, listener) => {
-        const subscription = { segments: segmentsOf(path), listener }
+        const subscription = { uid, segments: segmentsOf(path), listener }
         this.subscriptions.add(subscription)
         listener(this.valueAt(subscription.segments))
         return () => this.subscriptions.delete(subscription)
+      },
+      subscribeConnection: (listener) => {
+        connection.connectionListeners.add(listener)
+        listener(connection.online)
+        return () => connection.connectionListeners.delete(listener)
       },
     }
   }
 
   get connectionCount(): number {
     return this.connections
+  }
+
+  setOnline(uid: string, online: boolean): void {
+    const connection = this.connectionOf(uid)
+    if (connection.online === online) return
+    connection.online = online
+    if (online) {
+      for (const { segments, value } of connection.pendingWrites.splice(0)) this.write(segments, value)
+      for (const subscription of [...this.subscriptions])
+        if (subscription.uid === uid) subscription.listener(this.valueAt(subscription.segments))
+    }
+    for (const listener of [...connection.connectionListeners]) listener(online)
+  }
+
+  private connectionOf(uid: string): Connection {
+    let connection = this.connectionsByUid.get(uid)
+    if (connection === undefined) {
+      connection = { online: true, pendingWrites: [], connectionListeners: new Set() }
+      this.connectionsByUid.set(uid, connection)
+    }
+    return connection
   }
 
   private valueAt(segments: string[]): unknown {
@@ -53,7 +90,8 @@ export class InMemoryLinkedGameDatabase {
     if (value === null || value === undefined) delete node[last]
     else node[last] = structuredClone(value)
     for (const subscription of [...this.subscriptions])
-      if (overlaps(subscription.segments, segments)) subscription.listener(this.valueAt(subscription.segments))
+      if (this.connectionOf(subscription.uid).online && overlaps(subscription.segments, segments))
+        subscription.listener(this.valueAt(subscription.segments))
   }
 }
 

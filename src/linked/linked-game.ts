@@ -20,6 +20,8 @@ export type JoinResult =
   | { outcome: 'unknown-join-code' }
   | { outcome: 'needs-board' }
 
+export type RejoinedLinkedGame = { role: 'host'; session: LinkedHost } | { role: 'guest'; session: LinkedGuest }
+
 type StoredPlayer = { name?: unknown; bingoCalledAt?: unknown }
 
 type StoredGame = { hostUid: string; players?: Record<string, StoredPlayer> }
@@ -51,6 +53,22 @@ export async function joinLinkedGame({ store, board, joinCode, name }: JoinReque
   const guest = new LinkedGuest(store, normalizedCode)
   await guest.setName(name)
   return { outcome: 'joined', guest }
+}
+
+export async function rejoinLinkedGame({
+  store,
+  role,
+  joinCode,
+}: {
+  store: LinkedGameStore
+  role: 'host' | 'guest'
+  joinCode: string
+}): Promise<RejoinedLinkedGame | undefined> {
+  const game = await store.read(gamePath(joinCode))
+  if (!isStoredGame(game)) return undefined
+  if (role === 'host')
+    return game.hostUid === store.uid ? { role, session: new LinkedHost(store, joinCode) } : undefined
+  return game.players?.[store.uid] !== undefined ? { role, session: new LinkedGuest(store, joinCode) } : undefined
 }
 
 export function joinUrl(appUrl: string, joinCode: string): string {
@@ -101,6 +119,10 @@ abstract class LinkedPlayerSession {
       stopWatchingBoard()
       if (called) void this.store.write(bingoPath, null)
     }
+  }
+
+  subscribeConnection(listener: (connected: boolean) => void): () => void {
+    return this.store.subscribeConnection(listener)
   }
 
   subscribeBingo(listener: (caller: string | undefined) => void): () => void {

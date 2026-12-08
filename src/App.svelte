@@ -29,6 +29,7 @@
     type LinkedHost,
     type LinkedPlayer,
   } from './linked/linked-game'
+  import { forgetLinkedSession, rememberLinkedSession, resumeLinkedGame } from './linked/linked-resume'
   import type { LinkedTurn } from './linked/linked-turn'
   import PlayerList from './PlayerList.svelte'
   import { hideSongFromSystem } from './no-spoilers'
@@ -71,6 +72,7 @@
   let guest = $state<LinkedGuest>()
   let linkedPlayers = $state<LinkedPlayer[]>([])
   let bingoCaller = $state<string>()
+  let linkedConnected = $state(true)
   let stopFollowingPlayers: (() => void) | undefined
   let linkedTurn = $state<LinkedTurn>({ phase: 'waiting' })
   let stopFollowingTurn: (() => void) | undefined
@@ -104,6 +106,13 @@
   onDestroy(() => stopFollowingTurn?.())
   onDestroy(() => stopMirroring?.())
 
+  void resumeLinkedGame({ storage: localStorageStorage, connect: connectLinkedGameStore })
+    .then((resumed) => {
+      if (resumed?.role === 'host') hostedLinkedGame(resumed.session)
+      if (resumed?.role === 'guest') joinedAsGuest(resumed.session)
+    })
+    .catch(() => {})
+
   function takeJoinCodeFromUrl(): string | undefined {
     const joinCode = joinCodeFromUrl(location.href)
     if (joinCode !== undefined) history.replaceState(history.state, '', import.meta.env.BASE_URL)
@@ -114,6 +123,7 @@
     stopFollowingPlayers?.()
     linkedPlayers = []
     bingoCaller = undefined
+    linkedConnected = true
     if (session === undefined) {
       stopFollowingPlayers = undefined
       return
@@ -121,6 +131,7 @@
     const stops = [
       session.subscribePlayers((players) => (linkedPlayers = players)),
       session.subscribeBingo((caller) => (bingoCaller = caller)),
+      session.subscribeConnection((connected) => (linkedConnected = connected)),
       session.callBingos(board, Date.now),
     ]
     stopFollowingPlayers = () => stops.forEach((stop) => stop())
@@ -137,14 +148,19 @@
         void game.nextSong()
         return
       }
-      host = linkedHost
-      hostStarted = false
-      followPlayers(linkedHost)
+      hostedLinkedGame(linkedHost)
     } catch {
       hostingFailed = true
     } finally {
       startingGame = false
     }
+  }
+
+  function hostedLinkedGame(linkedHost: LinkedHost) {
+    host = linkedHost
+    hostStarted = false
+    rememberLinkedSession(localStorageStorage, linkedHost)
+    followPlayers(linkedHost)
   }
 
   function startHostedGame() {
@@ -158,6 +174,7 @@
     game.leave()
     stopMirroring?.()
     stopMirroring = undefined
+    if (host !== undefined) forgetLinkedSession(localStorageStorage)
     host = undefined
     followPlayers(undefined)
   }
@@ -165,12 +182,14 @@
   function joinedAsGuest(joined: LinkedGuest) {
     guest = joined
     joinOpen = false
+    rememberLinkedSession(localStorageStorage, joined)
     followPlayers(joined)
     followTurn(joined)
   }
 
   function leaveAsGuest() {
     guest = undefined
+    forgetLinkedSession(localStorageStorage)
     followPlayers(undefined)
     followTurn(undefined)
   }
@@ -371,6 +390,9 @@
       <button class="button primary next" onclick={startTurn}>Siguiente canción</button>
     </section>
   {/if}
+  {#if !linkedConnected && (guest !== undefined || host !== undefined)}
+    <p class="notice connection" role="status">Sin conexión. Reconectando…</p>
+  {/if}
   {#if bingoCaller !== undefined && (guest !== undefined || (host !== undefined && hostStarted))}
     <BingoAnnouncement caller={bingoCaller} />
   {/if}
@@ -408,6 +430,14 @@
     top: calc(env(safe-area-inset-top) + 16px);
     left: max(8px, env(safe-area-inset-left));
     text-decoration: none;
+  }
+
+  .connection {
+    position: fixed;
+    bottom: calc(env(safe-area-inset-bottom) + 16px);
+    left: 50%;
+    transform: translateX(-50%);
+    margin: 0;
   }
 
   .guest {
