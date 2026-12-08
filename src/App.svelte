@@ -84,6 +84,11 @@
     boardOpen = true
   }
 
+  function toggleMark(index: number) {
+    if (boardSquares[index]?.marked) board.unmark(index)
+    else board.mark(index)
+  }
+
   function startTurn() {
     unlockAudio()
     void game.nextSong()
@@ -94,7 +99,7 @@
   {#if turn.phase === 'idle' && settingsOpen}
     <SettingsScreen {game} onclose={closeSettings} />
   {:else if turn.phase === 'idle' && boardOpen}
-    <BoardScreen squares={boardSquares} onclose={() => (boardOpen = false)} />
+    <BoardScreen squares={boardSquares} ontoggle={toggleMark} onclose={() => (boardOpen = false)} />
   {:else if turn.phase === 'idle'}
     <HomeScreen
       {difficulty}
