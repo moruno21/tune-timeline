@@ -11,9 +11,9 @@ function startedBoard(storage = new InMemoryStorage()) {
 
 function markWithGuess(board: Board, index: number) {
   board.writeGuess(`Guess ${index}`)
-  board.handInGuess()
-  board.acceptGuess()
-  board.mark(index)
+  const marking = board.openTurnMarking(board.squares[index].colour)
+  marking.mark(index)
+  marking.close()
 }
 
 function markAll(board: Board, indexes: number[]) {

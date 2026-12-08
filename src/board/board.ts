@@ -3,7 +3,7 @@ import type { KeyValueStorage, RandomSource } from '../game/dependencies'
 
 export type Square = { colour: CategoryColour; marked: boolean; guess?: string }
 
-export type Guess = { status: 'draft' | 'handedIn' | 'accepted'; text: string }
+export type Guess = { status: 'draft' | 'handedIn'; text: string }
 
 const EMPTY_DRAFT: Guess = { status: 'draft', text: '' }
 
@@ -73,6 +73,13 @@ export class Board {
     return this.pendingGuess
   }
 
+  get turnMark(): { index: number; guess?: string } | undefined {
+    const index = this.openMarking?.markedIndex
+    if (index === undefined) return undefined
+    const guess = this.stored?.marks.get(index)
+    return guess === undefined ? { index } : { index, guess }
+  }
+
   get writingGuessLocked(): boolean {
     return this.openMarking !== undefined
   }
@@ -91,18 +98,6 @@ export class Board {
     return true
   }
 
-  acceptGuess(): void {
-    if (this.pendingGuess.status !== 'handedIn') return
-    this.pendingGuess = { status: 'accepted', text: this.pendingGuess.text }
-    this.save()
-  }
-
-  rejectGuess(): void {
-    if (this.pendingGuess.status !== 'handedIn') return
-    this.pendingGuess = EMPTY_DRAFT
-    this.save()
-  }
-
   subscribe(listener: (board: Board) => void): () => void {
     this.listeners.add(listener)
     listener(this)
@@ -115,13 +110,6 @@ export class Board {
     this.save()
   }
 
-  mark(index: number): boolean {
-    if (this.pendingGuess.status !== 'accepted' || !this.placeMark(index, this.pendingGuess.text)) return false
-    this.pendingGuess = EMPTY_DRAFT
-    this.save()
-    return true
-  }
-
   unmark(index: number): void {
     if (this.stored === undefined || !this.stored.marks.has(index)) return
     this.stored.marks.delete(index)
@@ -132,6 +120,7 @@ export class Board {
     this.openMarking?.close()
     this.handInGuess()
     const marking = new TurnMarking(this, colour, {
+      place: (index) => this.placeTurnMark(index),
       takeBack: (index) => this.takeBackTurnMark(index),
       close: () => this.closeTurnMarking(marking),
     })
@@ -140,11 +129,18 @@ export class Board {
     return marking
   }
 
+  private placeTurnMark(index: number): boolean {
+    if (this.pendingGuess.status !== 'handedIn' || !this.placeMark(index, this.pendingGuess.text)) return false
+    this.pendingGuess = EMPTY_DRAFT
+    this.save()
+    return true
+  }
+
   private takeBackTurnMark(index: number): void {
     const guess = this.stored?.marks.get(index)
     if (guess === undefined || this.pendingGuess.status !== 'draft') return
     this.stored?.marks.delete(index)
-    this.pendingGuess = { status: 'accepted', text: guess }
+    this.pendingGuess = { status: 'handedIn', text: guess }
     this.save()
   }
 
@@ -182,7 +178,7 @@ export class TurnMarking {
   constructor(
     private readonly board: Board,
     readonly colour: CategoryColour,
-    private readonly turn: { takeBack: (index: number) => void; close: () => void },
+    private readonly turn: { place: (index: number) => boolean; takeBack: (index: number) => void; close: () => void },
   ) {}
 
   get markedIndex(): number | undefined {
@@ -199,7 +195,7 @@ export class TurnMarking {
     if (this.closed || this.markedIndex !== undefined) return false
     if (square === undefined || square.marked || square.colour !== this.colour) return false
     this.marked = index
-    if (this.board.mark(index)) return true
+    if (this.turn.place(index)) return true
     this.marked = undefined
     return false
   }
@@ -280,7 +276,7 @@ function parseStoredGuess(stored: unknown): Guess {
   const { status, text } = stored
   if (typeof text !== 'string') return EMPTY_DRAFT
   if (status === 'draft') return { status, text }
-  if ((status === 'handedIn' || status === 'accepted') && text.trim() !== '') return { status, text }
+  if ((status === 'handedIn' || status === 'accepted') && text.trim() !== '') return { status: 'handedIn', text }
   return EMPTY_DRAFT
 }
 

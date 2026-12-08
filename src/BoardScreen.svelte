@@ -10,6 +10,7 @@
     celebrations,
     notice,
     ontoggle,
+    removable = () => true,
     newBoard,
     onclose,
   }: {
@@ -18,6 +19,7 @@
     celebrations: number
     notice?: string
     ontoggle: (index: number) => void
+    removable?: (index: number) => boolean
     newBoard?: { confirm: boolean; onstartnew: () => void }
     onclose: () => void
   } = $props()
@@ -79,7 +81,9 @@
         <p class="mark-guess-text">{inspected.guess}</p>
       {/if}
       <div class="mark-guess-actions">
-        <button class="button secondary" type="button" onclick={removeInspectedMark}>Quitar marca</button>
+        {#if removable(inspectedIndex)}
+          <button class="button secondary" type="button" onclick={removeInspectedMark}>Quitar marca</button>
+        {/if}
         <button class="button secondary" type="button" onclick={() => (inspectedIndex = undefined)}>Cerrar</button>
       </div>
     </div>
