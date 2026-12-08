@@ -64,7 +64,7 @@
         class="code"
         bind:value={joinCode}
         oninput={() => (error = undefined)}
-        maxlength="6"
+        maxlength="4"
         autocapitalize="characters"
         autocomplete="off"
         spellcheck="false"

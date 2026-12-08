@@ -64,6 +64,8 @@
   let linked = $state(game.linked)
   let host = $state<LinkedHost>()
   let hostStarted = $state(false)
+  let startingGame = false
+  let hostingFailed = $state(false)
   let guest = $state<LinkedGuest>()
   let linkedPlayers = $state<LinkedPlayer[]>([])
   let stopFollowingPlayers: (() => void) | undefined
@@ -107,15 +109,24 @@
   }
 
   async function startGame() {
+    if (startingGame) return
+    startingGame = true
+    hostingFailed = false
     unlockAudio()
-    const linkedHost = await hostIfLinked({ game, connect: connectLinkedGameStore, random: mathRandom })
-    if (linkedHost === undefined) {
-      void game.nextSong()
-      return
+    try {
+      const linkedHost = await hostIfLinked({ game, connect: connectLinkedGameStore, random: mathRandom })
+      if (linkedHost === undefined) {
+        void game.nextSong()
+        return
+      }
+      host = linkedHost
+      hostStarted = false
+      followPlayers(linkedHost)
+    } catch {
+      hostingFailed = true
+    } finally {
+      startingGame = false
     }
-    host = linkedHost
-    hostStarted = false
-    followPlayers(linkedHost)
   }
 
   function startHostedGame() {
@@ -260,6 +271,9 @@
       onopenboard={openBoard}
       onjoin={() => (joinOpen = true)}
     />
+    {#if hostingFailed}
+      <p class="notice" role="alert">No se pudo crear la partida conectada. Inténtalo de nuevo.</p>
+    {/if}
   {:else if turn.phase === 'exhausted'}
     <section class="exhausted">
       <p class="status">¡Se acabaron los temazos!</p>
