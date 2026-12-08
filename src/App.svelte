@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
+  import { onNewBingo } from './board/bingo-celebration'
   import { createBoard, type Square, type TurnMarking } from './board/board'
   import BoardScreen from './BoardScreen.svelte'
   import BoardSheet from './BoardSheet.svelte'
@@ -34,6 +35,7 @@
   let boardSquares = $state<Square[]>(board.squares)
   let bingoLines = $state<number[][]>(board.bingoLines)
   let startingNewBoardLosesMarks = $state(board.startingNewLosesMarks)
+  let bingoCelebrations = $state(0)
   let difficulty = $state<Difficulty>(game.difficulty)
   let allowedSongCount = $state(game.allowedSongCount)
   let decks = $state(game.decks)
@@ -58,6 +60,7 @@
       readTurnMarking()
     }),
   )
+  onDestroy(onNewBingo(board, () => bingoCelebrations++))
 
   function syncTurnMarking(next: Turn) {
     if (next.phase === 'revealed') {
@@ -133,6 +136,7 @@
     <BoardScreen
       squares={boardSquares}
       {bingoLines}
+      celebrations={bingoCelebrations}
       ontoggle={toggleMark}
       confirmStartNew={startingNewBoardLosesMarks}
       onstartnew={() => board.startNew()}
@@ -207,6 +211,7 @@
         bind:this={boardSheet}
         squares={boardSquares}
         {bingoLines}
+        celebrations={bingoCelebrations}
         onunmark={(index) => board.unmark(index)}
         turnMarking={turnMarkingView && {
           ...turnMarkingView,

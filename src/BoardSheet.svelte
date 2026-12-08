@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { flushSync } from 'svelte'
   import type { Square } from './board/board'
   import BoardScreen from './BoardScreen.svelte'
 
@@ -12,6 +13,7 @@
   let {
     squares,
     bingoLines,
+    celebrations,
     onunmark,
     turnMarking,
     confirmStartNew,
@@ -19,6 +21,7 @@
   }: {
     squares: Square[]
     bingoLines: number[][]
+    celebrations: number
     onunmark: (index: number) => void
     turnMarking?: TurnMarkingView
     confirmStartNew: boolean
@@ -26,6 +29,7 @@
   } = $props()
 
   let dialog: HTMLDialogElement
+  let open = $state(false)
   let markingRequested = $state(false)
 
   const marking = $derived(markingRequested ? turnMarking : undefined)
@@ -36,12 +40,16 @@
   )
 
   export function openForTurn() {
-    markingRequested = true
-    dialog.showModal()
+    showSheet(true)
   }
 
   function openToLook() {
-    markingRequested = false
+    showSheet(false)
+  }
+
+  function showSheet(forTurn: boolean) {
+    markingRequested = forTurn
+    flushSync(() => (open = true))
     dialog.showModal()
   }
 
@@ -54,16 +62,19 @@
 
 <button class="link open-board" onclick={openToLook}>Mi cartón</button>
 
-<dialog bind:this={dialog} class="sheet" aria-label="Mi cartón">
-  <BoardScreen
-    {squares}
-    {bingoLines}
-    {notice}
-    ontoggle={toggle}
-    {confirmStartNew}
-    {onstartnew}
-    onclose={() => dialog.close()}
-  />
+<dialog bind:this={dialog} class="sheet" aria-label="Mi cartón" onclose={() => (open = false)}>
+  {#if open}
+    <BoardScreen
+      {squares}
+      {bingoLines}
+      {celebrations}
+      {notice}
+      ontoggle={toggle}
+      {confirmStartNew}
+      {onstartnew}
+      onclose={() => dialog.close()}
+    />
+  {/if}
 </dialog>
 
 <style>
