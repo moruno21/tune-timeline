@@ -2,6 +2,7 @@ import type { Board } from '../board/board'
 import type { RandomSource } from '../game/dependencies'
 import type { Game } from '../game/game'
 import type { LinkedGameStore } from './linked-game-store'
+import { linkedTurnOf, storedTurnOf, type LinkedTurn } from './linked-turn'
 
 const JOIN_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ'
 const JOIN_CODE_LENGTH = 4
@@ -130,6 +131,19 @@ abstract class LinkedPlayerSession {
 }
 
 export class LinkedHost extends LinkedPlayerSession {
+  mirror(game: Pick<Game, 'subscribe' | 'difficulty'>): () => void {
+    let mirrored: string | undefined
+    return game.subscribe((turn) => {
+      const stored = storedTurnOf(turn, game.difficulty)
+      const serialized = JSON.stringify(stored)
+      if (serialized === mirrored) return
+      mirrored = serialized
+      this.store.write(turnPath(this.joinCode), stored).catch(() => {
+        if (mirrored === serialized) mirrored = undefined
+      })
+    })
+  }
+
   async leave(): Promise<void> {
     await this.store.write(`${gamePath(this.joinCode)}/ended`, true)
     await this.store.write(gamePath(this.joinCode), null)
@@ -148,6 +162,10 @@ export class LinkedGuest extends LinkedPlayerSession {
       ended = true
       listener()
     })
+  }
+
+  subscribeTurn(listener: (turn: LinkedTurn) => void): () => void {
+    return this.store.subscribe(turnPath(this.joinCode), (stored) => listener(linkedTurnOf(stored)))
   }
 }
 
@@ -178,4 +196,8 @@ function generateJoinCode(random: RandomSource): string {
 
 function gamePath(joinCode: string): string {
   return `${GAMES_PATH}/${joinCode}`
+}
+
+function turnPath(joinCode: string): string {
+  return `${gamePath(joinCode)}/turn`
 }
