@@ -9,17 +9,21 @@
     decks,
     decades,
     allowedSongCount,
+    linked,
     onstart,
     onopensettings,
     onopenboard,
+    onjoin,
   }: {
     difficulty: Difficulty
     decks: DeckChoice[]
     decades: DecadeChoice[]
     allowedSongCount: number
+    linked: boolean
     onstart: () => void
     onopensettings: () => void
     onopenboard: () => void
+    onjoin: () => void
   } = $props()
 
   const DIFFICULTY_LABELS: Record<Difficulty, string> = {
@@ -44,6 +48,10 @@
       <span class="row">
         <span class="label">Dificultad</span>
         <span class="value">{DIFFICULTY_LABELS[difficulty]}</span>
+      </span>
+      <span class="row">
+        <span class="label">Modo</span>
+        <span class="value">{linked ? 'Conectada' : 'Un móvil'}</span>
       </span>
       <span class="row">
         <span class="label">Mazos</span>
@@ -76,6 +84,7 @@
       <button class="button secondary board" onclick={onopenboard}>Mi cartón</button>
       <button class="button primary start" onclick={onstart} disabled={allowedSongCount === 0}>Empezar partida</button>
     </div>
+    <button class="link join" onclick={onjoin}>Unirse a una partida</button>
   </div>
 </section>
 

@@ -1,4 +1,6 @@
 import type { Clock, HttpTransport, KeyValueStorage, RandomSource } from './game/dependencies'
+import { InMemoryLinkedGameDatabase } from './linked/in-memory-linked-game-store'
+import type { LinkedGameStore } from './linked/linked-game-store'
 
 export const fetchTransport: HttpTransport = {
   async getJson(url) {
@@ -45,4 +47,11 @@ export const mathRandom: RandomSource = Math.random
 
 export const realClock: Clock = {
   wait: (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)),
+}
+
+let linkedGameDatabase: InMemoryLinkedGameDatabase | undefined
+
+export function connectLinkedGameStore(): LinkedGameStore {
+  linkedGameDatabase ??= new InMemoryLinkedGameDatabase()
+  return linkedGameDatabase.connect()
 }

@@ -37,6 +37,7 @@ const IMPORTED_DECK_KEY = 'temazo.importedDeck'
 const SILENT_SONGS_KEY = 'temazo.silentSongIds'
 const LEGACY_SPOTIFY_ID_KEYS = ['temazo.drawOrder', 'temazo.silentSongs']
 const DIFFICULTY_KEY = 'temazo.difficulty'
+const LINKED_KEY = 'temazo.linked'
 const DESELECTED_DECKS_KEY = 'temazo.deselectedDeckIds'
 const DISALLOWED_DECADES_KEY = 'temazo.disallowedDecades'
 const IMPORTED_DECK_FALLBACK_NAME = 'Mazo importado'
@@ -112,6 +113,15 @@ export class Game {
 
   setDifficulty(difficulty: Difficulty): void {
     this.dependencies.storage.set(DIFFICULTY_KEY, difficulty)
+  }
+
+  get linked(): boolean {
+    return this.dependencies.storage.get(LINKED_KEY) === 'true'
+  }
+
+  setLinked(linked: boolean): void {
+    if (this.currentTurn.phase !== 'idle') return
+    this.dependencies.storage.set(LINKED_KEY, String(linked))
   }
 
   get silentSongs(): Card[] {
