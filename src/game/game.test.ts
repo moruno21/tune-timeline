@@ -401,16 +401,6 @@ describe('Draw order', () => {
     expect(turns.map((turn) => turn.phase)).toEqual(['revealed', 'exhausted'])
   })
 
-  it('reports the Deck as exhausted on "Siguiente canción" while the last Song is playing', async () => {
-    const { game, clock } = setupSmallDeck()
-    await drawTitles(game, clock, 3)
-    await startPlaying(game, clock)
-
-    await game.nextSong()
-
-    expect(game.turn).toEqual({ phase: 'exhausted' })
-  })
-
   it('reports the Deck as exhausted on "Siguiente canción" from the home screen after a reload', async () => {
     const firstSession = setupSmallDeck()
     await drawTitles(firstSession.game, firstSession.clock, 4)
@@ -1114,5 +1104,75 @@ describe('Decade filter', () => {
 
     expect(game.allowedSongCount).toBe(0)
     expect(game.turn).toEqual({ phase: 'idle' })
+  })
+})
+
+describe('Leaving a Game', () => {
+  it('goes back home from the playing screen', async () => {
+    const { game, clock } = setup()
+    await startPlaying(game, clock)
+
+    game.leave()
+
+    expect(game.turn).toEqual({ phase: 'idle' })
+  })
+
+  it('goes back home from the Card', async () => {
+    const { game, clock } = setup()
+    await startPlaying(game, clock)
+    game.reveal()
+
+    game.leave()
+
+    expect(game.turn).toEqual({ phase: 'idle' })
+  })
+
+  it('goes back home from the exhausted screen', async () => {
+    const { game, clock } = setupSmallDeck()
+    await drawTitles(game, clock, 4)
+    await game.nextSong()
+
+    game.leave()
+
+    expect(game.turn).toEqual({ phase: 'idle' })
+  })
+
+  it('goes back home from the no-connection screen', async () => {
+    const clock = new FakeClock()
+    const game = createGame({
+      includedDecks: singleIncludedDeck(QUEEN_DECK_CSV),
+      transport: new FakeTransport(),
+      storage: new InMemoryStorage(),
+      random: fixedRandom(0),
+      clock,
+    })
+    const offlineTurn = game.nextSong()
+    await clock.run(6000)
+    await offlineTurn
+
+    game.leave()
+
+    expect(game.turn).toEqual({ phase: 'idle' })
+  })
+
+  it('draws a Song again later when its Card was not revealed before leaving', async () => {
+    const { game, clock } = setupSmallDeck()
+    await startPlaying(game, clock)
+    game.leave()
+
+    const titles = await drawUntilExhausted(game, clock)
+
+    expect([...titles].sort()).toEqual(SMALL_DECK_TITLES)
+  })
+
+  it('never draws a revealed Song again after leaving, continuing the draw order in the next Game', async () => {
+    const { game, clock } = setupSmallDeck()
+    const titlesBeforeLeaving = await drawTitles(game, clock, 2)
+    game.leave()
+
+    const titlesAfterLeaving = await drawUntilExhausted(game, clock)
+
+    expect(titlesAfterLeaving).toHaveLength(2)
+    expect([...titlesBeforeLeaving, ...titlesAfterLeaving].sort()).toEqual(SMALL_DECK_TITLES)
   })
 })

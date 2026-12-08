@@ -150,7 +150,6 @@ export class Game {
       this.update({ phase: 'exhausted' })
       return
     }
-    this.markDrawn(upcoming.song.id)
     this.currentSong = upcoming.song
     this.update({ phase: 'playing', category, snippetUrl: upcoming.snippetUrl, playback: 'running', take: 1 })
   }
@@ -206,9 +205,16 @@ export class Game {
 
   reveal(): void {
     if (this.currentTurn.phase !== 'playing' || !this.currentSong) return
-    const { artist, year, title } = this.currentSong
+    const { id, artist, year, title } = this.currentSong
+    this.markDrawn(id)
     this.update({ phase: 'revealed', category: this.currentTurn.category, card: { artist, year, title } })
     this.prefetch()
+  }
+
+  leave(): void {
+    const { phase } = this.currentTurn
+    if (phase === 'idle' || phase === 'spinning' || phase === 'countdown') return
+    this.update({ phase: 'idle' })
   }
 
   reshuffle(): void {
