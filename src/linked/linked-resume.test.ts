@@ -14,7 +14,7 @@ function joinedGuest(result: JoinResult): LinkedGuest {
 async function table() {
   const database = new InMemoryLinkedGameDatabase()
   const hostStorage = new InMemoryStorage()
-  const host = await hostLinkedGame({ store: database.connect('host-uid'), random: fixedRandom(0) })
+  const host = await hostLinkedGame({ store: database.connect('host-uid'), random: fixedRandom(0), now: () => 0 })
   rememberLinkedSession(hostStorage, host)
   await host.setName('Ana')
   const guestStorage = new InMemoryStorage()
@@ -98,6 +98,16 @@ describe('Resuming a Linked Game after a reload', () => {
     expect(resumed).toBeUndefined()
     expect(resumedAgain).toBeUndefined()
     expect(database.connectionCount).toBe(connections)
+  })
+
+  it('does not resume a Guest into a Linked Game its Host ended', async () => {
+    const { database, host, guestStorage } = await table()
+
+    await host.leave()
+
+    expect(
+      await resumeLinkedGame({ storage: guestStorage, connect: () => database.connect('guest-uid') }),
+    ).toBeUndefined()
   })
 
   it('does not resume as a player the Linked Game does not know', async () => {

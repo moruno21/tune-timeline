@@ -8,10 +8,12 @@ const JOIN_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ'
 const JOIN_CODE_LENGTH = 4
 const JOIN_CODE_PATTERN = new RegExp(`^[${JOIN_CODE_ALPHABET}]{${JOIN_CODE_LENGTH}}$`)
 const JOIN_PARAMETER = 'unirse'
+const LINKED_GAME_LIFETIME = 24 * 60 * 60 * 1000
+const GAMES_PATH = 'games'
 
 export type LinkedPlayer = { name: string; host: boolean }
 
-export type HostDependencies = { store: LinkedGameStore; random: RandomSource }
+export type HostDependencies = { store: LinkedGameStore; random: RandomSource; now: () => number }
 
 export type JoinRequest = { store: LinkedGameStore; board: Board; joinCode: string; name: string }
 
@@ -26,25 +28,45 @@ export type RejoinedLinkedGame =
 
 type StoredPlayer = { name?: unknown; bingoCalledAt?: unknown }
 
-type StoredGame = { hostUid: string; turn?: unknown; players?: Record<string, StoredPlayer> }
+type StoredGame = {
+  hostUid: string
+  createdAt?: unknown
+  ended?: unknown
+  turn?: unknown
+  players?: Record<string, StoredPlayer>
+}
 
-export async function hostLinkedGame({ store, random }: HostDependencies): Promise<LinkedHost> {
+export async function hostLinkedGame({ store, random, now }: HostDependencies): Promise<LinkedHost> {
+  const createdAt = now()
+  await deleteGamesCreatedBefore(store, createdAt - LINKED_GAME_LIFETIME).catch(() => {})
   for (;;) {
     const joinCode = generateJoinCode(random)
-    if (await store.claim(gamePath(joinCode), { hostUid: store.uid })) return new LinkedHost(store, joinCode)
+    if (await store.claim(gamePath(joinCode), { hostUid: store.uid, createdAt })) return new LinkedHost(store, joinCode)
   }
+}
+
+async function deleteGamesCreatedBefore(store: LinkedGameStore, cutoff: number): Promise<void> {
+  const games = await store.read(GAMES_PATH)
+  if (typeof games !== 'object' || games === null) return
+  await Promise.all(
+    Object.entries(games)
+      .filter(([, game]) => isStoredGame(game) && typeof game.createdAt === 'number' && game.createdAt < cutoff)
+      .map(([joinCode]) => store.write(gamePath(joinCode), null)),
+  )
 }
 
 export async function hostIfLinked({
   game,
   connect,
   random,
+  now,
 }: {
   game: Pick<Game, 'linked'>
   connect: () => LinkedGameStore
   random: RandomSource
+  now: () => number
 }): Promise<LinkedHost | undefined> {
-  return game.linked ? hostLinkedGame({ store: connect(), random }) : undefined
+  return game.linked ? hostLinkedGame({ store: connect(), random, now }) : undefined
 }
 
 export async function joinLinkedGame({ store, board, joinCode, name }: JoinRequest): Promise<JoinResult> {
@@ -67,7 +89,7 @@ export async function rejoinLinkedGame({
   joinCode: string
 }): Promise<RejoinedLinkedGame | undefined> {
   const game = await store.read(gamePath(joinCode))
-  if (!isStoredGame(game)) return undefined
+  if (!isStoredGame(game) || game.ended === true) return undefined
   if (role === 'host')
     return game.hostUid === store.uid
       ? { role, session: new LinkedHost(store, joinCode), started: game.turn !== undefined }
@@ -96,7 +118,11 @@ abstract class LinkedPlayerSession {
   ) {}
 
   setName(name: string): Promise<void> {
-    return this.store.write(`${gamePath(this.joinCode)}/players/${this.store.uid}`, { name: name.trim() })
+    return this.store.write(this.ownPlayerPath, { name: name.trim() })
+  }
+
+  protected get ownPlayerPath(): string {
+    return `${gamePath(this.joinCode)}/players/${this.store.uid}`
   }
 
   subscribePlayers(listener: (players: LinkedPlayer[]) => void): () => void {
@@ -149,9 +175,27 @@ export class LinkedHost extends LinkedPlayerSession {
       })
     })
   }
+
+  async leave(): Promise<void> {
+    await this.store.write(`${gamePath(this.joinCode)}/ended`, true)
+    await this.store.write(gamePath(this.joinCode), null)
+  }
 }
 
 export class LinkedGuest extends LinkedPlayerSession {
+  leave(): Promise<void> {
+    return this.store.write(this.ownPlayerPath, null)
+  }
+
+  onEnded(listener: () => void): () => void {
+    let ended = false
+    return this.store.subscribe(gamePath(this.joinCode), (game) => {
+      if (ended || (isStoredGame(game) && game.ended !== true)) return
+      ended = true
+      listener()
+    })
+  }
+
   subscribeTurn(listener: (turn: LinkedTurn) => void): () => void {
     return this.store.subscribe(turnPath(this.joinCode), (stored) => listener(linkedTurnOf(stored)))
   }
@@ -183,7 +227,7 @@ function generateJoinCode(random: RandomSource): string {
 }
 
 function gamePath(joinCode: string): string {
-  return `games/${joinCode}`
+  return `${GAMES_PATH}/${joinCode}`
 }
 
 function turnPath(joinCode: string): string {
