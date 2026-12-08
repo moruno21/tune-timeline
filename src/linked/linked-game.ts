@@ -84,7 +84,7 @@ abstract class LinkedPlayerSession {
     const bingoPath = `${gamePath(this.joinCode)}/players/${this.store.uid}/bingoCalledAt`
     let bingoLines: Set<string> | undefined
     let called = false
-    return board.subscribe(({ bingoLines: current }) => {
+    const stopWatchingBoard = board.subscribe(({ bingoLines: current }) => {
       const keys = new Set(current.map((line) => line.join(',')))
       const hasNewLine = bingoLines !== undefined && [...keys].some((key) => !bingoLines?.has(key))
       bingoLines = keys
@@ -96,6 +96,10 @@ abstract class LinkedPlayerSession {
         void this.store.write(bingoPath, null)
       }
     })
+    return () => {
+      stopWatchingBoard()
+      if (called) void this.store.write(bingoPath, null)
+    }
   }
 
   subscribeBingo(listener: (caller: string | undefined) => void): () => void {

@@ -306,4 +306,21 @@ describe('Announcing a Bingo', () => {
 
     expect(announced).toBeUndefined()
   })
+  it('withdraws a call when the player stops following the Linked Game', async () => {
+    const { phone } = phones()
+    const host = await hostLinkedGame({ store: phone().store, random: fixedRandom(0) })
+    const guestPhone = phone()
+    guestPhone.board.startNew()
+    const guest = joinedGuest(await joinLinkedGame({ ...guestPhone, joinCode: host.joinCode, name: 'Bea' }))
+    let announced: string | undefined
+    host.subscribeBingo((caller) => (announced = caller))
+    const stopCalling = guest.callBingos(guestPhone.board, () => 1)
+    TOP_ROW.forEach((index) => markWithAcceptedGuess(guestPhone.board, index))
+    await settled()
+
+    stopCalling()
+    await settled()
+
+    expect(announced).toBeUndefined()
+  })
 })
