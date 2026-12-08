@@ -37,13 +37,11 @@
   />
   {#if marked}
     <p class="hint" role="status">Casilla marcada en este turno</p>
-  {:else if guess.status === 'draft' && locked}
-    <p class="hint" role="status">Sin respuesta en este turno</p>
-  {:else if guess.status === 'draft'}
+  {:else if guess.status === 'draft' && !locked}
     <button class="button primary" type="submit" disabled={blank}>Entregar</button>
-  {:else if locked}
+  {:else if guess.status === 'handedIn' && locked}
     <p class="hint" role="status">Si la mesa la da por buena, marca una casilla de este color</p>
-  {:else}
+  {:else if guess.status === 'handedIn'}
     <p class="hint" role="status">Respuesta entregada</p>
   {/if}
 </form>

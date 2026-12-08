@@ -4,7 +4,6 @@
   import BingoAnnouncement from './BingoAnnouncement.svelte'
   import { createBoard, type Guess, type Square } from './board/board'
   import BoardScreen from './BoardScreen.svelte'
-  import BoardSheet from './BoardSheet.svelte'
   import {
     connectLinkedGameStore,
     fetchTransport,
@@ -12,7 +11,7 @@
     mathRandom,
     realClock,
   } from './browser-dependencies'
-  import { CATEGORIES_BY_DIFFICULTY, categoryColour, type CategoryColour, type Difficulty } from './game/categories'
+  import { CATEGORIES_BY_DIFFICULTY, categoryColour, type Difficulty } from './game/categories'
   import { createGame, type Turn } from './game/game'
   import { INCLUDED_DECKS } from './game/included-decks'
   import Equalizer from './Equalizer.svelte'
@@ -40,6 +39,7 @@
   import SettingsScreen from './SettingsScreen.svelte'
   import ShowJoinCode from './ShowJoinCode.svelte'
   import SongCard from './SongCard.svelte'
+  import TurnBoard, { type TurnBoardMarking } from './TurnBoard.svelte'
 
   const SILENT_SOURCE = `${import.meta.env.BASE_URL}silent.wav`
 
@@ -86,17 +86,7 @@
   const sharedJoinCode = takeJoinCodeFromUrl()
   let joinOpen = $state(sharedJoinCode !== undefined)
   let startedTake: { snippetUrl: string; take: number } | undefined
-  let turnMarkingView = $state<
-    | {
-        colour: CategoryColour
-        fromPreviousTurn: boolean
-        awaitingGuess: boolean
-        markedIndex: number | undefined
-        hasFreeSquare: boolean
-      }
-    | undefined
-  >()
-  let boardSheet = $state<ReturnType<typeof BoardSheet>>()
+  let turnMarkingView = $state<TurnBoardMarking | undefined>()
 
   const unsubscribe = game.subscribe((next) => {
     turn = next
@@ -250,14 +240,16 @@
   function readTurnMarking() {
     const marking = board.turnMarking
     turnMarkingView =
-      marking === undefined
+      marking === undefined || (marking.fromPreviousTurn && marking.markableIndices.length === 0)
         ? undefined
         : {
-            colour: marking.colour,
             fromPreviousTurn: marking.fromPreviousTurn,
             awaitingGuess: marking.awaitingGuess !== undefined,
+            markable: marking.markableIndices,
             markedIndex: marking.markedIndex,
             hasFreeSquare: marking.hasFreeSquare,
+            onmark: (index) => board.turnMarking?.mark(index),
+            onundo: () => board.turnMarking?.undo(),
           }
   }
 
@@ -318,14 +310,13 @@
   }
 </script>
 
-{#snippet previousTurnMarking()}
-  {#if turnMarkingView?.fromPreviousTurn && turnMarkingView.awaitingGuess && turnMarkingView.hasFreeSquare}
-    <button
-      class="button primary mark-turn"
-      style:background="var(--sector-{turnMarkingView.colour})"
-      onclick={() => boardSheet?.openForTurn()}>Marcar el turno anterior</button
-    >
-  {/if}
+{#snippet turnBoard()}
+  <TurnBoard
+    squares={boardSquares}
+    {bingoLines}
+    celebrations={bingoCelebrations}
+    marking={turnMarkingView}
+  />
 {/snippet}
 
 <main class:with-top-bar={hasTopBar}>
@@ -335,7 +326,7 @@
       {#if linkedTurn.phase === 'roulette'}
         <Roulette categories={CATEGORIES_BY_DIFFICULTY[linkedTurn.difficulty]} category={linkedTurn.category} />
         <GuessField {guess} locked={guessLocked} marked={markedThisTurn} {...guessActions} />
-        {@render previousTurnMarking()}
+        {@render turnBoard()}
         <GuessList guesses={playerGuesses} revealed={false} />
       {:else if linkedTurn.phase === 'snippet'}
         <p class="pill category" style:background="var(--sector-{categoryColour(linkedTurn.category.id)})">
@@ -344,7 +335,7 @@
         <Equalizer active />
         <p class="status">Sonando en el móvil del anfitrión</p>
         <GuessField {guess} locked={guessLocked} marked={markedThisTurn} {...guessActions} />
-        {@render previousTurnMarking()}
+        {@render turnBoard()}
         <GuessList guesses={playerGuesses} revealed={false} />
       {:else if linkedTurn.phase === 'reveal'}
         <p class="pill category" style:background="var(--sector-{categoryColour(linkedTurn.category.id)})">
@@ -352,17 +343,12 @@
         </p>
         <SongCard card={linkedTurn.card} />
         <GuessField {guess} locked={guessLocked} marked={markedThisTurn} {...guessActions} />
+        {@render turnBoard()}
         <GuessList guesses={playerGuesses} revealed />
-        {#if turnMarkingView !== undefined}
-          <button
-            class="button primary mark-turn"
-            style:background="var(--sector-{categoryColour(linkedTurn.category.id)})"
-            onclick={() => boardSheet?.openForTurn()}>Marcar en mi cartón</button
-          >
-        {/if}
       {:else}
         <p class="status">Esperando al anfitrión…</p>
         <PlayerList players={linkedPlayers} />
+        {@render turnBoard()}
       {/if}
     </section>
   {:else if joinOpen}
@@ -388,7 +374,7 @@
       squares={boardSquares}
       {bingoLines}
       celebrations={bingoCelebrations}
-      ontoggle={removeMark}
+      onremove={removeMark}
       newBoard={{ confirm: startingNewBoardLosesMarks, onstartnew: () => board.startNew() }}
       onclose={() => (boardOpen = false)}
     />
@@ -425,20 +411,20 @@
     <section class="spinning">
       <Roulette categories={CATEGORIES_BY_DIFFICULTY[difficulty]} category={turn.category} />
       <GuessField {guess} locked={guessLocked} marked={markedThisTurn} {...guessActions} />
+      {@render turnBoard()}
       {#if host !== undefined}
         <GuessList guesses={playerGuesses} revealed={false} />
       {/if}
-      {@render previousTurnMarking()}
     </section>
   {:else if turn.phase === 'countdown'}
     <section class="countdown">
       <p class="pill category" style:background="var(--sector-{categoryColour(turn.category.id)})">{turn.category.label}</p>
       <p class="status">Prepárate…</p>
       <GuessField {guess} locked={guessLocked} marked={markedThisTurn} {...guessActions} />
+      {@render turnBoard()}
       {#if host !== undefined}
         <GuessList guesses={playerGuesses} revealed={false} />
       {/if}
-      {@render previousTurnMarking()}
     </section>
   {:else if turn.phase === 'playing'}
     <section class="playing">
@@ -455,25 +441,19 @@
         <button class="button primary" onclick={() => game.reveal()}>Ver carta</button>
       </div>
       <GuessField {guess} locked={guessLocked} marked={markedThisTurn} {...guessActions} />
+      {@render turnBoard()}
       {#if host !== undefined}
         <GuessList guesses={playerGuesses} revealed={false} />
       {/if}
-      {@render previousTurnMarking()}
     </section>
   {:else}
     <section class="card">
       <p class="pill category" style:background="var(--sector-{categoryColour(turn.category.id)})">{turn.category.label}</p>
       <SongCard card={turn.card} />
       <GuessField {guess} locked={guessLocked} marked={markedThisTurn} {...guessActions} />
+      {@render turnBoard()}
       {#if host !== undefined}
         <GuessList guesses={playerGuesses} revealed />
-      {/if}
-      {#if turnMarkingView !== undefined}
-        <button
-          class="button primary mark-turn"
-          style:background="var(--sector-{categoryColour(turn.category.id)})"
-          onclick={() => boardSheet?.openForTurn()}>Marcar en mi cartón</button
-        >
       {/if}
       <button class="button primary next" onclick={startTurn}>Siguiente canción</button>
     </section>
@@ -496,19 +476,6 @@
       <div class="top-bar-end">
         {#if host !== undefined && turn.phase !== 'idle'}
           <ShowJoinCode joinCode={host.joinCode} players={linkedPlayers} />
-        {/if}
-        {#if (turn.phase !== 'idle' || guest !== undefined) && boardSquares.length > 0}
-          <BoardSheet
-            bind:this={boardSheet}
-            squares={boardSquares}
-            {bingoLines}
-            celebrations={bingoCelebrations}
-            turnMarking={turnMarkingView && {
-              ...turnMarkingView,
-              onmark: (index) => board.turnMarking?.mark(index),
-              onundo: () => board.turnMarking?.undo(),
-            }}
-          />
         {/if}
       </div>
     </div>

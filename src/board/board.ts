@@ -239,6 +239,13 @@ export class TurnMarking {
     return this.board.squares.some((square) => square.colour === this.colour && !square.marked)
   }
 
+  get markableIndices(): number[] {
+    if (this.markedIndex !== undefined || this.awaitingGuess === undefined) return []
+    return this.board.squares.flatMap((square, index) =>
+      square.colour === this.colour && !square.marked ? [index] : [],
+    )
+  }
+
   mark(index: number): boolean {
     const square = this.board.squares[index]
     if (this.closed || this.markedIndex !== undefined) return false
