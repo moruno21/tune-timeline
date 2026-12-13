@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { summarizeDecades, summarizeDecks } from './game-summary'
+import { summarizeDecades, summarizeDecks, summarizeGameSettings } from './game-summary'
 
 describe('summarizeDecks', () => {
   it.each([
@@ -24,5 +24,28 @@ describe('summarizeDecades', () => {
     [[1950, 2020], '50s – 2020s'],
   ])('summarizes the allowed decades %j as %s', (allowed, summary) => {
     expect(summarizeDecades(choices(allowed))).toBe(summary)
+  })
+})
+
+describe('summarizeGameSettings', () => {
+  const decks = [
+    { id: 'rock', name: 'Rock' },
+    { id: 'pop', name: 'Pop español' },
+    { id: 'latin', name: 'Latino clásico' },
+  ]
+
+  it('summarizes the Difficulty, Decks and allowed decades of a Game', () => {
+    const settings = {
+      difficulty: 'experts',
+      linked: true,
+      selectedDeckIds: ['rock', 'latin'],
+      allowedDecades: [1990, 1970, 1980],
+    } as const
+
+    expect(summarizeGameSettings(settings, decks)).toEqual({
+      difficulty: 'Expertos',
+      decks: 'Rock y Latino clásico',
+      decades: '70s – 90s',
+    })
   })
 })

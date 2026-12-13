@@ -1,4 +1,25 @@
-import type { DecadeChoice } from './game/draw-pile'
+import type { Difficulty } from './game/categories'
+import type { DeckChoice, DecadeChoice } from './game/draw-pile'
+import type { GameSettings } from './game/game-settings'
+
+export const DIFFICULTY_LABELS: Record<Difficulty, string> = {
+  beginners: 'Principiantes',
+  experts: 'Expertos',
+}
+
+export type GameSettingsSummary = { difficulty: string; decks: string; decades: string }
+
+export function summarizeGameSettings(
+  settings: GameSettings,
+  decks: readonly Pick<DeckChoice, 'id' | 'name'>[],
+): GameSettingsSummary {
+  const names = decks.filter(({ id }) => settings.selectedDeckIds.includes(id)).map(({ name }) => name)
+  return {
+    difficulty: DIFFICULTY_LABELS[settings.difficulty],
+    decks: summarizeDecks(names),
+    decades: summarizeAllowedDecades(settings.allowedDecades),
+  }
+}
 
 export function summarizeDecks(names: string[]): string {
   if (names.length === 0) return 'Ninguno'
@@ -8,7 +29,10 @@ export function summarizeDecks(names: string[]): string {
 }
 
 export function summarizeDecades(choices: DecadeChoice[]): string {
-  const allowed = choices.filter((choice) => choice.allowed).map((choice) => choice.decade)
+  return summarizeAllowedDecades(choices.filter((choice) => choice.allowed).map((choice) => choice.decade))
+}
+
+function summarizeAllowedDecades(allowed: readonly number[]): string {
   if (allowed.length === 0) return 'Ninguna'
   const first = Math.min(...allowed)
   const last = Math.max(...allowed)

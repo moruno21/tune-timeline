@@ -1,9 +1,8 @@
 <script lang="ts">
   import { cardColour } from './game/card-colour'
-  import type { Difficulty } from './game/categories'
   import type { DrawPile } from './game/draw-pile'
   import type { Preferences } from './game/preferences'
-  import { summarizeDecades, summarizeDecks } from './game-summary'
+  import { DIFFICULTY_LABELS, summarizeDecades, summarizeDecks } from './game-summary'
 
   let {
     drawPile,
@@ -20,11 +19,6 @@
     onopenboard: () => void
     onjoin: () => void
   } = $props()
-
-  const DIFFICULTY_LABELS: Record<Difficulty, string> = {
-    beginners: 'Principiantes',
-    experts: 'Expertos',
-  }
 
   const decades = $derived($drawPile.decades)
   const allowedSongCount = $derived($drawPile.songCount)
