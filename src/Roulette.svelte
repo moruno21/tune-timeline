@@ -48,15 +48,14 @@
 <style>
   .roulette {
     display: grid;
-    gap: 20px;
+    gap: 8px;
     justify-items: center;
-    width: min(84vw, 340px);
   }
 
   svg {
     display: block;
-    width: 100%;
-    height: auto;
+    width: auto;
+    height: 156px;
   }
 
   .wheel {
@@ -98,11 +97,11 @@
 
   .landed {
     margin: 0;
-    padding: 6px 24px;
+    padding: 4px 18px;
     border-radius: var(--radius-pill);
     font-family: var(--font-display);
-    font-size: clamp(2.2rem, 11vw, 3rem);
-    line-height: 1.05;
+    font-size: 1.4rem;
+    line-height: 1.2;
     text-align: center;
     color: var(--ink);
     box-shadow: 0 4px 0 rgb(18 8 46 / 0.35);
