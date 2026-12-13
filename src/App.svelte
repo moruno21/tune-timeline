@@ -66,9 +66,6 @@
   let markedThisTurn = $state(board.turnMark !== undefined)
   let bingoCelebrations = $state(0)
   let difficulty = $state<Difficulty>(game.difficulty)
-  let allowedSongCount = $state(game.allowedSongCount)
-  let decks = $state(game.decks)
-  let decades = $state(game.decades)
   let linked = $state(game.linked)
   let host = $state<LinkedHost>()
   let hostStarted = $state(false)
@@ -286,9 +283,6 @@
 
   function closeSettings() {
     difficulty = game.difficulty
-    allowedSongCount = game.allowedSongCount
-    decks = game.decks
-    decades = game.decades
     linked = game.linked
     settingsOpen = false
   }
@@ -420,7 +414,7 @@
       <button class="button primary" onclick={startHostedGame}>Siguiente canción</button>
     </section>
   {:else if turn.phase === 'idle' && settingsOpen}
-    <SettingsScreen {game} onclose={closeSettings} />
+    <SettingsScreen {game} {drawPile} onclose={closeSettings} />
   {:else if turn.phase === 'idle' && boardOpen}
     <BoardScreen
       squares={boardSquares}
@@ -433,9 +427,7 @@
   {:else if turn.phase === 'idle'}
     <HomeScreen
       {difficulty}
-      {decks}
-      {decades}
-      {allowedSongCount}
+      {drawPile}
       {linked}
       onstart={startGame}
       onopensettings={() => (settingsOpen = true)}

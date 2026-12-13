@@ -1,14 +1,12 @@
 <script lang="ts">
   import { cardColour } from './game/card-colour'
   import type { Difficulty } from './game/categories'
-  import type { DeckChoice, DecadeChoice } from './game/game'
+  import type { DrawPile } from './game/draw-pile'
   import { summarizeDecades, summarizeDecks } from './game-summary'
 
   let {
     difficulty,
-    decks,
-    decades,
-    allowedSongCount,
+    drawPile,
     linked,
     onstart,
     onopensettings,
@@ -16,9 +14,7 @@
     onjoin,
   }: {
     difficulty: Difficulty
-    decks: DeckChoice[]
-    decades: DecadeChoice[]
-    allowedSongCount: number
+    drawPile: DrawPile
     linked: boolean
     onstart: () => void
     onopensettings: () => void
@@ -31,7 +27,9 @@
     experts: 'Expertos',
   }
 
-  const selectedDeckNames = $derived(decks.filter((deck) => deck.selected).map((deck) => deck.name))
+  const decades = $derived($drawPile.decades)
+  const allowedSongCount = $derived($drawPile.songCount)
+  const selectedDeckNames = $derived($drawPile.decks.filter((deck) => deck.selected).map((deck) => deck.name))
 </script>
 
 <section class="home">
