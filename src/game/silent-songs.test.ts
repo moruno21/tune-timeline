@@ -57,56 +57,6 @@ async function revealedTitle(game: Game, clock: FakeClock) {
 }
 
 describe('Silent Songs', () => {
-  it('skips a Song with no Snippet on either provider and plays the following one', async () => {
-    const transport = new FakeTransport()
-    respondSilent(transport, 'A')
-    respondFound(transport, 'B')
-    const { game, clock } = setup(transport)
-
-    await playTurn(game, clock)
-
-    expect(game.turn).toMatchObject({ phase: 'playing', snippetUrl: snippetOf('B'), playback: 'running', take: 1 })
-  })
-
-  it('never draws a Silent Song again, also in a new Game on the same storage', async () => {
-    const transport = new FakeTransport()
-    respondSilent(transport, 'A')
-    respondFound(transport, 'B')
-    respondFound(transport, 'C')
-    const firstSession = setup(transport)
-    await revealedTitle(firstSession.game, firstSession.clock)
-    const { game, clock } = setup(transport, firstSession.storage)
-    game.reshuffle()
-
-    const titles = [await revealedTitle(game, clock), await revealedTitle(game, clock)]
-    await game.nextSong()
-
-    expect(titles.sort()).toEqual(['Song B', 'Song C'])
-    expect(game.turn).toEqual({ phase: 'exhausted' })
-  })
-
-  it('lists every Silent Song with its artist, title and year, also in a new Game on the same storage', async () => {
-    const transport = new FakeTransport()
-    respondSilent(transport, 'A')
-    respondSilent(transport, 'B')
-    respondFound(transport, 'C')
-    const firstSession = setup(transport)
-    await playTurn(firstSession.game, firstSession.clock)
-
-    const { game } = setup(transport, firstSession.storage)
-
-    expect(game.silentSongs).toEqual([
-      { artist: 'Artist A', title: 'Song A', year: 1961 },
-      { artist: 'Artist B', title: 'Song B', year: 1972 },
-    ])
-  })
-
-  it('has no Silent Songs before any is found', () => {
-    const { game } = setup(new FakeTransport())
-
-    expect(game.silentSongs).toEqual([])
-  })
-
   it('renders nothing about a skipped Song', async () => {
     const transport = new FakeTransport()
     respondSilent(transport, 'A')
@@ -198,68 +148,6 @@ describe('No connection', () => {
 })
 
 describe('Next Song prefetch', () => {
-  it('looks up the next Snippet on the home screen before the player taps, one Song ahead', async () => {
-    const transport = new FakeTransport()
-    respondFound(transport, 'A')
-    respondFound(transport, 'B')
-    setup(transport)
-
-    await settle()
-
-    expect(transport.requests).toEqual([itunesSearch('A')])
-  })
-
-  it('skips Silent Songs on the home screen before the player taps', async () => {
-    const transport = new FakeTransport()
-    respondSilent(transport, 'A')
-    respondFound(transport, 'B')
-    respondFound(transport, 'C')
-    const { game } = setup(transport)
-
-    await settle()
-
-    expect(transport.requests).toEqual([itunesSearch('A'), deezerSearch('A'), itunesSearch('B')])
-    expect(game.silentSongs).toEqual([{ artist: 'Artist A', title: 'Song A', year: 1961 }])
-  })
-
-  it('looks up the next Snippet on the Card, one Song ahead', async () => {
-    const transport = new FakeTransport()
-    respondFound(transport, 'A')
-    respondFound(transport, 'B')
-    respondFound(transport, 'C')
-    const { game, clock } = setup(transport)
-    await revealedTitle(game, clock)
-
-    await settle()
-
-    expect(transport.requests).toEqual([itunesSearch('A'), itunesSearch('B')])
-  })
-
-  it('plays the prefetched Snippet without looking it up again', async () => {
-    const transport = new FakeTransport()
-    respondFound(transport, 'A')
-    const { game, clock } = setup(transport)
-    await settle()
-
-    await playTurn(game, clock)
-
-    expect(game.turn).toMatchObject({ phase: 'playing', snippetUrl: snippetOf('A') })
-    expect(transport.requests).toEqual([itunesSearch('A')])
-  })
-
-  it('looks the Snippet up again on tap when the prefetch found no connection', async () => {
-    const transport = new FakeTransport()
-    transport.fail(itunesSearch('A'))
-    transport.fail(deezerSearch('A'))
-    const { game, clock } = setup(transport)
-    await settle()
-    respondFound(transport, 'A')
-
-    await playTurn(game, clock)
-
-    expect(game.turn).toMatchObject({ phase: 'playing', snippetUrl: snippetOf('A') })
-  })
-
   it('goes straight to the exhausted screen when every remaining Song turns out Silent', async () => {
     const transport = new FakeTransport()
     respondSilent(transport, 'A')

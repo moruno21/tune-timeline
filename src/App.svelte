@@ -12,6 +12,7 @@
     realClock,
   } from './browser-dependencies'
   import { CATEGORIES_BY_DIFFICULTY, categoryColour, type Difficulty } from './game/categories'
+  import { createDrawPile } from './game/draw-pile'
   import { createGame, type Turn } from './game/game'
   import { INCLUDED_DECKS } from './game/included-decks'
   import GuessField, { type GuessActions } from './GuessField.svelte'
@@ -42,13 +43,14 @@
 
   const SILENT_SOURCE = `${import.meta.env.BASE_URL}silent.wav`
 
-  const game = createGame({
+  const phoneDependencies = {
     includedDecks: INCLUDED_DECKS,
     transport: fetchTransport,
     storage: localStorageStorage,
     random: mathRandom,
-    clock: realClock,
-  })
+  }
+  const drawPile = createDrawPile(phoneDependencies)
+  const game = createGame({ ...phoneDependencies, clock: realClock }, drawPile)
 
   const board = createBoard({ storage: localStorageStorage, random: mathRandom })
 
