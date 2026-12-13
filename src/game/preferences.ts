@@ -1,5 +1,5 @@
 import type { Difficulty } from './categories'
-import type { KeyValueStorage } from './dependencies'
+import type { KeyValueStorage } from '../dependencies'
 
 export type PreferencesState = { difficulty: Difficulty; linked: boolean }
 

@@ -1,4 +1,4 @@
-import type { KeyValueStorage } from '../game/dependencies'
+import type { KeyValueStorage } from '../dependencies'
 import type { LinkedGameStore } from './linked-game-store'
 import { LinkedHost, rejoinLinkedGame, type LinkedGuest, type RejoinedLinkedGame } from './linked-game'
 

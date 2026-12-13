@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { IncludedDeck } from './deck'
 import { createDrawPile, type DrawPile } from './draw-pile'
-import { FakeClock, FakeSnippetFinder, InMemoryStorage, fixedRandom, singleIncludedDeck } from './fakes'
+import { FakeClock, FakeSnippetFinder, InMemoryStorage, fixedRandom, singleIncludedDeck } from '../fakes'
 import { startGame, type Game, type Turn } from './game'
 import { snapshotSettings } from './game-settings'
-import type { RandomSource } from './dependencies'
+import type { RandomSource } from '../dependencies'
 import { createPreferences } from './preferences'
 
 const BOHEMIAN_RHAPSODY_SNIPPET = 'https://snippets.example/bohemian-rhapsody.m4a'

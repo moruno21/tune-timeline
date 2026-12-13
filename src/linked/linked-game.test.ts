@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createBoard } from '../board/board'
-import { InMemoryStorage, fixedRandom, gameSettings } from '../game/fakes'
+import { InMemoryStorage, fixedRandom, gameSettings } from '../fakes'
 import { InMemoryLinkedGameDatabase } from './in-memory-linked-game-store'
 import {
   hostIfLinked,

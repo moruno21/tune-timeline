@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createBoard, type Board } from '../board/board'
 import { CATEGORIES_BY_DIFFICULTY, categoryColour, type CategoryColour } from '../game/categories'
-import { FakeClock, FakeSnippetFinder, InMemoryStorage, fixedRandom, singleIncludedDeck } from '../game/fakes'
+import { FakeClock, FakeSnippetFinder, InMemoryStorage, fixedRandom, singleIncludedDeck } from '../fakes'
 import { InMemoryLinkedGameDatabase } from '../linked/in-memory-linked-game-store'
 import { joinLinkedGame, type JoinResult, type LinkedGuest } from '../linked/linked-game'
 import type { LinkedGameStore } from '../linked/linked-game-store'

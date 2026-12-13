@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { InMemoryStorage, fixedRandom } from '../game/fakes'
+import { InMemoryStorage, fixedRandom } from '../fakes'
 import { type Board, createBoard } from './board'
 import { onNewBingo } from './bingo-celebration'
 

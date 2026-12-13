@@ -1,4 +1,4 @@
-import type { KeyValueStorage } from './dependencies'
+import type { KeyValueStorage } from '../dependencies'
 
 export type StoredDrawOrder = { deck: string[]; remaining: string[] }
 

@@ -1,5 +1,5 @@
 import type { CategoryColour } from '../game/categories'
-import type { KeyValueStorage, RandomSource } from '../game/dependencies'
+import type { KeyValueStorage, RandomSource } from '../dependencies'
 import { loadBoardRecord, saveBoardRecord } from './board-storage'
 
 export type Square = { colour: CategoryColour; marked: boolean; guess?: string }

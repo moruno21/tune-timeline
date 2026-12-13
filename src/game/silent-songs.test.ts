@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createDrawPile } from './draw-pile'
-import { FakeClock, FakeSnippetFinder, InMemoryStorage, fixedRandom, singleIncludedDeck, startPhoneGame } from './fakes'
+import { FakeClock, FakeSnippetFinder, InMemoryStorage, fixedRandom, singleIncludedDeck, startPhoneGame } from '../fakes'
 import type { Game, Turn } from './game'
 
 const DECK_CSV = `type,url,top,center,bottom

@@ -1,4 +1,4 @@
-import type { IncludedDeck, Song } from './deck'
+import type { IncludedDeck, Song } from './game/deck'
 import type { Clock, HttpTransport, KeyValueStorage, RandomSource } from './dependencies'
 import {
   createDrawPile,
@@ -6,10 +6,10 @@ import {
   type DrawPileDependencies,
   type SnippetFinder,
   type SnippetLookup,
-} from './draw-pile'
-import { startGame, type Game, type GameDependencies } from './game'
-import { snapshotSettings, type GameSettings } from './game-settings'
-import { createPreferences, type PreferencesState } from './preferences'
+} from './game/draw-pile'
+import { startGame, type Game, type GameDependencies } from './game/game'
+import { snapshotSettings, type GameSettings } from './game/game-settings'
+import { createPreferences, type PreferencesState } from './game/preferences'
 
 export class FakeTransport implements HttpTransport {
   private readonly responses = new Map<string, unknown>()

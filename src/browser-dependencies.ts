@@ -1,4 +1,4 @@
-import type { Clock, HttpTransport, KeyValueStorage, RandomSource } from './game/dependencies'
+import type { Clock, HttpTransport, KeyValueStorage, RandomSource } from './dependencies'
 import type { LinkedGameStore } from './linked/linked-game-store'
 
 export const fetchTransport: HttpTransport = {

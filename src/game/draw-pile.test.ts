@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { IncludedDeck } from './deck'
 import { createDrawPile, IMPORTED_DECK_ID, type DrawPile, type DrawPileState } from './draw-pile'
-import { FakeSnippetFinder, InMemoryStorage, fixedRandom, singleIncludedDeck } from './fakes'
+import { FakeSnippetFinder, InMemoryStorage, fixedRandom, singleIncludedDeck } from '../fakes'
 
 const SMALL_DECK_CSV = `type,url,top,center,bottom
 song,https://open.spotify.com/track/AAAAAAAAAAAAAAAAAAAAAA,Song A,1961,Artist A

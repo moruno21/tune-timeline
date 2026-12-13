@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createBoard } from '../board/board'
 import type { Difficulty } from '../game/categories'
-import { FakeClock, FakeSnippetFinder, InMemoryStorage, fixedRandom, singleIncludedDeck, startPhoneGame } from '../game/fakes'
+import { FakeClock, FakeSnippetFinder, InMemoryStorage, fixedRandom, singleIncludedDeck, startPhoneGame } from '../fakes'
 import type { Game } from '../game/game'
 import { InMemoryLinkedGameDatabase } from './in-memory-linked-game-store'
 import { hostLinkedGame, joinLinkedGame, type JoinResult, type LinkedGuest } from './linked-game'

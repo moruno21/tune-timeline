@@ -1,5 +1,5 @@
 import type { CategoryColour } from '../game/categories'
-import type { KeyValueStorage } from '../game/dependencies'
+import type { KeyValueStorage } from '../dependencies'
 import { COLOURS, EMPTY_DRAFT, isSquareIndex, SQUARE_COUNT, type Guess, type TurnMarkingState } from './board'
 
 export type BoardRecord = {

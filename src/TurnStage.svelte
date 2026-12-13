@@ -20,6 +20,7 @@
   import { fade } from 'svelte/transition'
   import { categoryColour } from './game/categories'
   import Equalizer from './Equalizer.svelte'
+  import { prefersReducedMotion } from './reduced-motion'
   import Roulette from './Roulette.svelte'
   import SnippetControls from './SnippetControls.svelte'
   import SongCard from './SongCard.svelte'
@@ -29,8 +30,7 @@
   const CROSS_FADE_MILLISECONDS = 200
 
   function crossFadeDuration(): number {
-    const reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
-    return reducedMotion ? 0 : CROSS_FADE_MILLISECONDS
+    return prefersReducedMotion() ? 0 : CROSS_FADE_MILLISECONDS
   }
 </script>
 

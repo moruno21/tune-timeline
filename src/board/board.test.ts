@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CategoryColour } from '../game/categories'
-import type { RandomSource } from '../game/dependencies'
-import { InMemoryStorage, fixedRandom } from '../game/fakes'
+import type { RandomSource } from '../dependencies'
+import { InMemoryStorage, fixedRandom } from '../fakes'
 import { type Board, createBoard, type Guess } from './board'
 
 const COLOURS: CategoryColour[] = ['pink', 'blue', 'yellow', 'green', 'purple']

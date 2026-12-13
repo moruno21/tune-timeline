@@ -1,7 +1,8 @@
 <script lang="ts">
   import BackLink from './BackLink.svelte'
+  import { DIFFICULTY_LABELS, decadeLabel } from './game-summary'
   import { cardColour } from './game/card-colour'
-  import type { Difficulty } from './game/categories'
+  import { CATEGORIES_BY_DIFFICULTY, type Difficulty } from './game/categories'
   import type { RejectionReason } from './game/deck'
   import { IMPORTED_DECK_ID, type DrawPile } from './game/draw-pile'
   import type { Preferences } from './game/preferences'
@@ -18,10 +19,7 @@
     'duplicate-song': 'Canción repetida',
   }
 
-  const DIFFICULTY_OPTIONS: { difficulty: Difficulty; label: string }[] = [
-    { difficulty: 'beginners', label: 'Principiantes' },
-    { difficulty: 'experts', label: 'Expertos' },
-  ]
+  const DIFFICULTIES = Object.keys(CATEGORIES_BY_DIFFICULTY) as Difficulty[]
 
   let settingsNotice = $state<string | undefined>()
   const importedDeck = $derived($drawPile.decks.find(({ id }) => id === IMPORTED_DECK_ID))
@@ -32,10 +30,6 @@
 
   function toggleDecade(decade: number, allowed: boolean) {
     drawPile.setDecadeAllowed(decade, allowed)
-  }
-
-  function decadeLabel(decade: number) {
-    return decade < 2000 ? `${decade % 100}s` : `${decade}s`
   }
 
   function reshuffleFromSettings() {
@@ -70,13 +64,13 @@
   <section class="group">
     <h2>Dificultad</h2>
     <div class="segmented" role="group" aria-label="Dificultad">
-      {#each DIFFICULTY_OPTIONS as option (option.difficulty)}
+      {#each DIFFICULTIES as difficulty (difficulty)}
         <button
           class="segment"
-          aria-pressed={$preferences.difficulty === option.difficulty}
-          onclick={() => preferences.setDifficulty(option.difficulty)}
+          aria-pressed={$preferences.difficulty === difficulty}
+          onclick={() => preferences.setDifficulty(difficulty)}
         >
-          {option.label}
+          {DIFFICULTY_LABELS[difficulty]}
         </button>
       {/each}
     </div>
