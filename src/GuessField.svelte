@@ -87,7 +87,6 @@
 
   input:focus-visible {
     outline: none;
-    box-shadow: var(--focus-ring);
   }
 
   .collapsed {
