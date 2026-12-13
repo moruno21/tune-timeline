@@ -52,10 +52,6 @@ export class Game {
     return this.drawPile.state.decks.map(({ id, name, selected }) => ({ id, name, selected }))
   }
 
-  deckSongCount(deckId: string): number {
-    return this.drawPile.state.decks.find(({ id }) => id === deckId)?.songCount ?? 0
-  }
-
   setDeckSelected(deckId: string, selected: boolean): void {
     this.drawPile.setDeckSelected(deckId, selected)
   }
