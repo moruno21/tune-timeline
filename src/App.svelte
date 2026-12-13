@@ -165,8 +165,8 @@
         void game.start(settings)
         return
       }
-      hostedLinkedGame(linkedHost)
       hostedSettings = settings
+      hostedLinkedGame(linkedHost)
     } catch {
       hostingFailed = true
     } finally {

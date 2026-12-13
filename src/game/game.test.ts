@@ -43,6 +43,15 @@ describe('Game', () => {
     expect(game.turn).toEqual({ phase: 'idle' })
   })
 
+  it('does not spin on "Siguiente canción" before the Game has started', async () => {
+    const { game } = setup()
+
+    await game.nextSong()
+
+    expect(game.turn).toEqual({ phase: 'idle' })
+    expect(game.settings).toBeUndefined()
+  })
+
   it('spins the Roulette on "Siguiente canción" and lands on a Beginners Category', async () => {
     const { game, clock } = setup()
 
