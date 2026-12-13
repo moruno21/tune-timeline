@@ -26,6 +26,7 @@
   import { hideSongFromSystem } from './no-spoilers'
   import { createPhone, type PhoneState, type PhoneTurnMarking } from './phone/phone'
   import type { PhoneTurn } from './phone/phone-turn'
+  import { prefersReducedMotion } from './reduced-motion'
   import SettingsScreen from './SettingsScreen.svelte'
   import ShowJoinCode from './ShowJoinCode.svelte'
   import TurnBoard, { type TurnBoardMarking } from './TurnBoard.svelte'
@@ -215,8 +216,7 @@
   }
 
   function scrollToTop() {
-    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
-    window.scrollTo({ top: 0, behavior: reducedMotion ? 'instant' : 'smooth' })
+    window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'instant' : 'smooth' })
   }
 
   function startTurn() {
