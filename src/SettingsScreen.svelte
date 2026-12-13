@@ -1,13 +1,16 @@
 <script lang="ts">
-  import { onDestroy, untrack } from 'svelte'
   import BackLink from './BackLink.svelte'
   import { cardColour } from './game/card-colour'
   import type { Difficulty } from './game/categories'
   import type { RejectionReason } from './game/deck'
-  import { IMPORTED_DECK_ID, type Game } from './game/game'
+  import { IMPORTED_DECK_ID, type DrawPile } from './game/draw-pile'
   import type { Preferences } from './game/preferences'
 
-  let { game, preferences, onclose }: { game: Game; preferences: Preferences; onclose: () => void } = $props()
+  let {
+    drawPile,
+    preferences,
+    onclose,
+  }: { drawPile: DrawPile; preferences: Preferences; onclose: () => void } = $props()
 
   const REJECTION_MESSAGES: Record<RejectionReason, string> = {
     'invalid-spotify-link': 'Enlace de Spotify no válido',
@@ -21,30 +24,14 @@
   ]
 
   let settingsNotice = $state<string | undefined>()
-  let rejectedRows = $state(untrack(() => game.rejectedRows))
-  let silentSongs = $state(untrack(() => game.silentSongs))
-  let preferencesState = $state(untrack(() => preferences.state))
-  let decks = $state(untrack(() => game.decks))
-  let decades = $state(untrack(() => game.decades))
-  let allowedSongCount = $state(untrack(() => game.allowedSongCount))
-  let importedDeck = $derived(decks.find(({ id }) => id === IMPORTED_DECK_ID))
-
-  onDestroy(untrack(() => preferences.subscribe((current) => (preferencesState = current))))
-
-  function refreshDecks() {
-    decks = game.decks
-    decades = game.decades
-    allowedSongCount = game.allowedSongCount
-  }
+  const importedDeck = $derived($drawPile.decks.find(({ id }) => id === IMPORTED_DECK_ID))
 
   function toggleDeck(deckId: string, selected: boolean) {
-    game.setDeckSelected(deckId, selected)
-    refreshDecks()
+    drawPile.setDeckSelected(deckId, selected)
   }
 
   function toggleDecade(decade: number, allowed: boolean) {
-    game.setDecadeAllowed(decade, allowed)
-    refreshDecks()
+    drawPile.setDecadeAllowed(decade, allowed)
   }
 
   function decadeLabel(decade: number) {
@@ -52,7 +39,7 @@
   }
 
   function reshuffleFromSettings() {
-    game.reshuffle()
+    drawPile.reshuffle()
     settingsNotice = 'Mazo barajado'
   }
 
@@ -61,23 +48,17 @@
     const file = input.files?.[0]
     if (!file) return
     try {
-      settingsNotice = game.importDeck(await file.text(), file.name)
+      settingsNotice = drawPile.importDeck(await file.text(), file.name)
         ? `Mazo importado: ${file.name}`
         : 'El CSV no tiene ninguna canción válida'
     } catch {
       settingsNotice = 'No se pudo importar el CSV'
     }
     input.value = ''
-    rejectedRows = game.rejectedRows
-    silentSongs = game.silentSongs
-    refreshDecks()
   }
 
   function removeImportedDeckFromSettings() {
-    game.removeImportedDeck()
-    rejectedRows = game.rejectedRows
-    silentSongs = game.silentSongs
-    refreshDecks()
+    drawPile.removeImportedDeck()
     settingsNotice = 'Mazo importado eliminado'
   }
 </script>
@@ -92,7 +73,7 @@
       {#each DIFFICULTY_OPTIONS as option (option.difficulty)}
         <button
           class="segment"
-          aria-pressed={preferencesState.difficulty === option.difficulty}
+          aria-pressed={$preferences.difficulty === option.difficulty}
           onclick={() => preferences.setDifficulty(option.difficulty)}
         >
           {option.label}
@@ -103,17 +84,17 @@
   <section class="group">
     <h2>Modo</h2>
     <div class="segmented" role="group" aria-label="Modo">
-      <button class="segment" aria-pressed={!preferencesState.linked} onclick={() => preferences.setLinked(false)}>Un móvil</button>
-      <button class="segment" aria-pressed={preferencesState.linked} onclick={() => preferences.setLinked(true)}>Conectada</button>
+      <button class="segment" aria-pressed={!$preferences.linked} onclick={() => preferences.setLinked(false)}>Un móvil</button>
+      <button class="segment" aria-pressed={$preferences.linked} onclick={() => preferences.setLinked(true)}>Conectada</button>
     </div>
   </section>
   <section class="group">
     <h2>Mazos</h2>
     <div class="chips" role="group" aria-label="Mazos">
-      {#each decks as deck (deck.id)}
+      {#each $drawPile.decks as deck (deck.id)}
         <button class="chip" aria-pressed={deck.selected} onclick={() => toggleDeck(deck.id, !deck.selected)}>
           {deck.name}
-          <span class="count">{game.deckSongCount(deck.id)}</span>
+          <span class="count">{deck.songCount}</span>
         </button>
       {/each}
     </div>
@@ -121,7 +102,7 @@
   <section class="group">
     <h2>Décadas</h2>
     <div class="chips" role="group" aria-label="Décadas">
-      {#each decades as choice (choice.decade)}
+      {#each $drawPile.decades as choice (choice.decade)}
         <button
           class="chip decade"
           style:--decade-colour="var(--card-{cardColour(choice.decade)})"
@@ -134,7 +115,7 @@
     </div>
   </section>
   <p class="song-count" aria-live="polite">
-    {allowedSongCount === 1 ? '1 canción en juego' : `${allowedSongCount} canciones en juego`}
+    {$drawPile.songCount === 1 ? '1 canción en juego' : `${$drawPile.songCount} canciones en juego`}
   </p>
   <details class="more">
     <summary>Más opciones</summary>
@@ -153,12 +134,12 @@
         {/if}
       </div>
       <section class="group">
-        <h2>Filas descartadas del CSV ({rejectedRows.length})</h2>
-        {#if rejectedRows.length === 0}
+        <h2>Filas descartadas del CSV ({$drawPile.rejectedRows.length})</h2>
+        {#if $drawPile.rejectedRows.length === 0}
           <p class="notice">Todas las filas del CSV son válidas</p>
         {:else}
           <ul>
-            {#each rejectedRows as rejected (rejected.line)}
+            {#each $drawPile.rejectedRows as rejected (rejected.line)}
               <li>
                 <strong>Línea {rejected.line}: {REJECTION_MESSAGES[rejected.reason]}</strong>
                 <code>{rejected.row}</code>
@@ -168,12 +149,12 @@
         {/if}
       </section>
       <section class="group">
-        <h2>Canciones sin audio ({silentSongs.length})</h2>
-        {#if silentSongs.length === 0}
+        <h2>Canciones sin audio ({$drawPile.silentSongs.length})</h2>
+        {#if $drawPile.silentSongs.length === 0}
           <p class="notice">Todas las canciones tienen audio</p>
         {:else}
           <ul>
-            {#each silentSongs as song, index (index)}
+            {#each $drawPile.silentSongs as song, index (index)}
               <li>{song.artist} · {song.title} · {song.year}</li>
             {/each}
           </ul>

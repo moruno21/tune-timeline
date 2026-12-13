@@ -4,7 +4,7 @@ import type { Clock, HttpTransport, KeyValueStorage, RandomSource } from './depe
 import { createDrawPile, type Card, type DecadeChoice, type DeckChoice, type DrawPile } from './draw-pile'
 import type { GameSettings } from './game-settings'
 
-export { IMPORTED_DECK_ID, type Card, type DecadeChoice, type DeckChoice } from './draw-pile'
+export type { Card } from './draw-pile'
 
 export type Playback = 'running' | 'paused' | 'ended'
 
@@ -50,10 +50,6 @@ export class Game {
 
   get decks(): DeckChoice[] {
     return this.drawPile.state.decks.map(({ id, name, selected }) => ({ id, name, selected }))
-  }
-
-  deckSongCount(deckId: string): number {
-    return this.drawPile.state.decks.find(({ id }) => id === deckId)?.songCount ?? 0
   }
 
   setDeckSelected(deckId: string, selected: boolean): void {

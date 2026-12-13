@@ -1,25 +1,20 @@
 <script lang="ts">
   import { cardColour } from './game/card-colour'
   import type { Difficulty } from './game/categories'
-  import type { DeckChoice, DecadeChoice } from './game/game'
+  import type { DrawPile } from './game/draw-pile'
+  import type { Preferences } from './game/preferences'
   import { summarizeDecades, summarizeDecks } from './game-summary'
 
   let {
-    difficulty,
-    decks,
-    decades,
-    allowedSongCount,
-    linked,
+    drawPile,
+    preferences,
     onstart,
     onopensettings,
     onopenboard,
     onjoin,
   }: {
-    difficulty: Difficulty
-    decks: DeckChoice[]
-    decades: DecadeChoice[]
-    allowedSongCount: number
-    linked: boolean
+    drawPile: DrawPile
+    preferences: Preferences
     onstart: () => void
     onopensettings: () => void
     onopenboard: () => void
@@ -31,7 +26,9 @@
     experts: 'Expertos',
   }
 
-  const selectedDeckNames = $derived(decks.filter((deck) => deck.selected).map((deck) => deck.name))
+  const decades = $derived($drawPile.decades)
+  const allowedSongCount = $derived($drawPile.songCount)
+  const selectedDeckNames = $derived($drawPile.decks.filter((deck) => deck.selected).map((deck) => deck.name))
 </script>
 
 <section class="home">
@@ -47,11 +44,11 @@
     <span class="rows" id="game-summary">
       <span class="row">
         <span class="label">Dificultad</span>
-        <span class="value">{DIFFICULTY_LABELS[difficulty]}</span>
+        <span class="value">{DIFFICULTY_LABELS[$preferences.difficulty]}</span>
       </span>
       <span class="row">
         <span class="label">Modo</span>
-        <span class="value">{linked ? 'Conectada' : 'Un móvil'}</span>
+        <span class="value">{$preferences.linked ? 'Conectada' : 'Un móvil'}</span>
       </span>
       <span class="row">
         <span class="label">Mazos</span>

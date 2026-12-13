@@ -68,10 +68,6 @@
   let guessLocked = $state(board.writingGuessLocked)
   let markedThisTurn = $state(board.turnMark !== undefined)
   let bingoCelebrations = $state(0)
-  let preferencesState = $state(preferences.state)
-  let allowedSongCount = $state(game.allowedSongCount)
-  let decks = $state(game.decks)
-  let decades = $state(game.decades)
   let host = $state<LinkedHost>()
   let hostedSettings: GameSettings | undefined
   let hostStarted = $state(false)
@@ -100,7 +96,6 @@
     syncTurnMarking(next)
   })
   onDestroy(unsubscribe)
-  onDestroy(preferences.subscribe((current) => (preferencesState = current)))
   onDestroy(
     board.subscribe((current) => {
       boardSquares = current.squares
@@ -292,13 +287,6 @@
     void audio.play().catch(() => {})
   }
 
-  function closeSettings() {
-    allowedSongCount = game.allowedSongCount
-    decks = game.decks
-    decades = game.decades
-    settingsOpen = false
-  }
-
   function openBoard() {
     if (!board.exists) board.startNew()
     boardOpen = true
@@ -430,7 +418,7 @@
       <button class="button primary" onclick={startHostedGame}>Siguiente canción</button>
     </section>
   {:else if turn.phase === 'idle' && settingsOpen}
-    <SettingsScreen {game} {preferences} onclose={closeSettings} />
+    <SettingsScreen {drawPile} {preferences} onclose={() => (settingsOpen = false)} />
   {:else if turn.phase === 'idle' && boardOpen}
     <BoardScreen
       squares={boardSquares}
@@ -442,11 +430,8 @@
     />
   {:else if turn.phase === 'idle'}
     <HomeScreen
-      difficulty={preferencesState.difficulty}
-      {decks}
-      {decades}
-      {allowedSongCount}
-      linked={preferencesState.linked}
+      {drawPile}
+      {preferences}
       onstart={startGame}
       onopensettings={() => (settingsOpen = true)}
       onopenboard={openBoard}
