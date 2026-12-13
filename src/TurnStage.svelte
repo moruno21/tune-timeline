@@ -1,0 +1,161 @@
+<script lang="ts" module>
+  import type { Category } from './game/categories'
+  import type { Card, Playback } from './game/game'
+
+  export type SnippetStageControls = {
+    playback: Playback
+    onreplay: () => void
+    onpause: () => void
+    onresume: () => void
+  }
+
+  export type TurnStageView =
+    | { phase: 'roulette'; categories: readonly Category[]; category: Category }
+    | { phase: 'countdown'; category: Category }
+    | { phase: 'snippet'; category: Category; playing: boolean; controls?: SnippetStageControls }
+    | { phase: 'card'; category: Category; card: Card }
+</script>
+
+<script lang="ts">
+  import { fade } from 'svelte/transition'
+  import { categoryColour } from './game/categories'
+  import Equalizer from './Equalizer.svelte'
+  import Roulette from './Roulette.svelte'
+  import SnippetControls from './SnippetControls.svelte'
+  import SongCard from './SongCard.svelte'
+
+  let { stage }: { stage: TurnStageView } = $props()
+
+  const CROSS_FADE_MILLISECONDS = 200
+
+  function crossFadeDuration(): number {
+    return matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : CROSS_FADE_MILLISECONDS
+  }
+</script>
+
+{#snippet categoryLabel(category: Category)}
+  <p class="category" style:background="var(--sector-{categoryColour(category.id)})">{category.label}</p>
+{/snippet}
+
+<div class="stage">
+  {#key stage.phase}
+    <div class="phase {stage.phase}" transition:fade={{ duration: crossFadeDuration() }}>
+      {#if stage.phase === 'roulette'}
+        <Roulette categories={stage.categories} category={stage.category} />
+      {:else if stage.phase === 'countdown'}
+        {@render categoryLabel(stage.category)}
+        <div class="countdown-numbers" aria-hidden="true">
+          <span>3</span>
+          <span>2</span>
+          <span>1</span>
+        </div>
+      {:else if stage.phase === 'snippet'}
+        {@render categoryLabel(stage.category)}
+        <Equalizer active={stage.playing} />
+        {#if stage.controls !== undefined}
+          <SnippetControls {...stage.controls} />
+        {/if}
+      {:else}
+        <SongCard card={stage.card} />
+        {@render categoryLabel(stage.category)}
+      {/if}
+    </div>
+  {/key}
+</div>
+
+<style>
+  .stage {
+    display: grid;
+    width: 100%;
+    height: 208px;
+  }
+
+  .phase {
+    grid-area: 1 / 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .phase.card {
+    flex-direction: row;
+    gap: 16px;
+  }
+
+  .category {
+    margin: 0;
+    padding: 4px 18px;
+    border-radius: var(--radius-pill);
+    font-family: var(--font-display);
+    font-size: 1.4rem;
+    line-height: 1.2;
+    color: var(--ink);
+    box-shadow: 0 4px 0 rgb(18 8 46 / 0.35);
+  }
+
+  .phase.card .category {
+    max-width: 40%;
+    text-align: center;
+  }
+
+  .countdown-numbers {
+    display: grid;
+    place-items: center;
+    height: 140px;
+  }
+
+  .countdown-numbers span {
+    grid-area: 1 / 1;
+    font-family: var(--font-display);
+    font-size: 6rem;
+    line-height: 1;
+    text-shadow: 0 6px 0 rgb(18 8 46 / 0.35);
+    opacity: 0;
+    animation: count 1s ease-out both;
+  }
+
+  .countdown-numbers span:nth-child(2) {
+    animation-delay: 1s;
+  }
+
+  .countdown-numbers span:nth-child(3) {
+    animation-delay: 2s;
+  }
+
+  @keyframes count {
+    0% {
+      opacity: 0;
+      transform: scale(1.4);
+    }
+    20%,
+    80% {
+      opacity: 1;
+      transform: scale(1);
+    }
+    100% {
+      opacity: 0;
+      transform: scale(1);
+    }
+  }
+
+  @keyframes count-still {
+    0%,
+    99% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .countdown-numbers span {
+      animation-name: count-still;
+      animation-timing-function: step-end;
+      animation-fill-mode: forwards;
+    }
+  }
+</style>

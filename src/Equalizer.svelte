@@ -23,9 +23,9 @@
     display: flex;
     align-items: flex-end;
     justify-content: center;
-    gap: 10px;
-    height: 160px;
-    width: min(80vw, 320px);
+    gap: 8px;
+    height: 104px;
+    width: min(60vw, 220px);
   }
 
   span {
