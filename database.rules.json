@@ -60,8 +60,8 @@
               "text": {
                 ".validate": "newData.isString() && newData.val().length <= 200 && root.child('games').child($joinCode).child('turn/phase').val() === 'reveal'"
               },
-              "verdict": {
-                ".validate": "(newData.val() === 'accepted' || newData.val() === 'rejected') && newData.parent().child('text').exists()"
+              "marked": {
+                ".validate": "newData.val() === true && newData.parent().child('text').exists()"
               },
               "$other": {
                 ".validate": false
