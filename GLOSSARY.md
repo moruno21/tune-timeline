@@ -20,8 +20,12 @@ _Avoid_: Default Deck, built-in list
 The decades players allow in a game; only Songs released in an allowed decade are drawn from the selected Decks.
 _Avoid_: Era, period
 
+**Draw pile**:
+The Songs from the selected Decks, in the allowed decades, that have not been drawn yet, in the order they will be drawn. It is kept on the Phone across Games and only starts over when players reshuffle it; Silent Songs never reach it.
+_Avoid_: Queue, pool, draw order
+
 **Game**:
-One session of play, from starting it on the home screen until players leave it to return there; it plays with the Difficulty, Decks and Decade filter chosen before it started, which cannot change while it lasts. A Song drawn in one Game is not drawn again in the next until the Decks are reshuffled.
+One session of play, from starting it on the home screen until players leave it to return there; it plays with the Difficulty, Decks and Decade filter chosen before it started, which cannot change while it lasts. A Song drawn in one Game is not drawn again in the next until the Draw pile is reshuffled.
 _Avoid_: Partida, session, round, match
 
 **Phone**:
@@ -29,7 +33,7 @@ The device a player plays on. It keeps the player's Board and takes part in at m
 _Avoid_: Device, client, app, session
 
 **Linked Game**:
-A Game the Host chooses to link before it starts, so other phones can join it with its Join code and every player follows the same Turn on their own phone; after the Reveal every phone shows each player's handed-in Guess. Whether a Game is linked cannot change while it lasts, and a Game that is not linked is played exactly as before.
+A Game the Host chooses to link before it starts, so other phones can join it with its Join code and every player follows the same Turn on their own phone; after the Reveal every phone shows each player's handed-in Guess. A Linked Game starts when the Host opens it with its Join code, before its first Turn, so its settings are fixed from then on. Whether a Game is linked cannot change while it lasts, and a Game that is not linked is played exactly as before.
 _Avoid_: Online game, room, lobby, sala
 
 **Host**:
