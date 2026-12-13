@@ -17,6 +17,7 @@
   import { snapshotSettings, type GameSettings } from './game/game-settings'
   import { INCLUDED_DECKS } from './game/included-decks'
   import { createPreferences } from './game/preferences'
+  import { summarizeGameSettings } from './game-summary'
   import GuessField, { type GuessActions } from './GuessField.svelte'
   import GuessList from './GuessList.svelte'
   import HomeScreen from './HomeScreen.svelte'
@@ -424,7 +425,12 @@
       onclose={() => (joinOpen = false)}
     />
   {:else if host !== undefined && !hostStarted}
-    <HostLobby {host} players={linkedPlayers} onstart={startHostedGame} />
+    <HostLobby
+      {host}
+      players={linkedPlayers}
+      settings={game && summarizeGameSettings(game.settings, $drawPile.decks)}
+      onstart={startHostedGame}
+    />
   {:else if host !== undefined && !playingTurn}
     <section class="guest">
       <p class="pill">Partida {host.joinCode}</p>

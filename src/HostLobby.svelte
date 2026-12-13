@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { GameSettingsSummary } from './game-summary'
   import JoinCodePanel from './JoinCodePanel.svelte'
   import type { LinkedHost, LinkedPlayer } from './linked/linked-game'
   import PlayerList from './PlayerList.svelte'
@@ -6,8 +7,14 @@
   let {
     host,
     players,
+    settings,
     onstart,
-  }: { host: LinkedHost; players: LinkedPlayer[]; onstart: () => void } = $props()
+  }: {
+    host: LinkedHost
+    players: LinkedPlayer[]
+    settings: GameSettingsSummary | undefined
+    onstart: () => void
+  } = $props()
 
   let name = $state('')
   const blank = $derived(name.trim() === '')
@@ -23,6 +30,26 @@
 <form class="lobby" onsubmit={start}>
   <h1>Partida conectada</h1>
   <JoinCodePanel joinCode={host.joinCode} />
+  {#if settings !== undefined}
+    <section class="settings" aria-labelledby="fixed-settings">
+      <h2 id="fixed-settings">Ajustes de esta partida</h2>
+      <dl>
+        <div class="row">
+          <dt>Dificultad</dt>
+          <dd>{settings.difficulty}</dd>
+        </div>
+        <div class="row">
+          <dt>Mazos</dt>
+          <dd>{settings.decks}</dd>
+        </div>
+        <div class="row">
+          <dt>Décadas</dt>
+          <dd>{settings.decades}</dd>
+        </div>
+      </dl>
+      <p class="fixed">No se pueden cambiar mientras dure la partida. Para cambiarlos, sal de la partida.</p>
+    </section>
+  {/if}
   <label class="name">
     Tu nombre
     <input
@@ -53,6 +80,51 @@
 
   .lobby :global(.qr) {
     width: min(48vw, 180px);
+  }
+
+  .settings {
+    display: grid;
+    gap: 10px;
+    box-sizing: border-box;
+    width: 100%;
+    padding: 16px 20px;
+    border-radius: var(--radius-panel);
+    background: var(--surface);
+    color: var(--ink);
+    text-align: left;
+  }
+
+  h2 {
+    margin: 0;
+    font-size: 1rem;
+  }
+
+  dl {
+    display: grid;
+    gap: 6px;
+    margin: 0;
+  }
+
+  .row {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  dt {
+    opacity: 0.7;
+  }
+
+  dd {
+    margin: 0;
+    font-weight: 700;
+    text-align: right;
+  }
+
+  .fixed {
+    margin: 0;
+    font-size: 0.9rem;
+    opacity: 0.7;
   }
 
   .name {
