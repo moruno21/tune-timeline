@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { createBoard } from '../board/board'
-import { CATEGORIES_BY_DIFFICULTY, categoryColour } from '../game/categories'
+import { createBoard, type Board } from '../board/board'
+import { CATEGORIES_BY_DIFFICULTY, categoryColour, type CategoryColour } from '../game/categories'
 import { FakeClock, FakeTransport, InMemoryStorage, fixedRandom, singleIncludedDeck } from '../game/fakes'
+import itunesLayla from '../game/fixtures/itunes-search-eric-clapton-layla.json'
 import itunesBohemianRhapsody from '../game/fixtures/itunes-search-queen-bohemian-rhapsody.json'
 import { InMemoryLinkedGameDatabase } from '../linked/in-memory-linked-game-store'
 import { joinLinkedGame, type JoinResult, type LinkedGuest } from '../linked/linked-game'
@@ -13,6 +14,12 @@ const BOHEMIAN_RHAPSODY_SEARCH =
   'https://itunes.apple.com/search?term=Queen+Bohemian+Rhapsody&country=ES&entity=song&limit=10'
 const BOHEMIAN_RHAPSODY_SNIPPET =
   'https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/44/10/de/4410de9b-4b10-c763-baf8-c4911c032248/mzaf_3700911105004619705.plus.aac.p.m4a'
+
+const LAYLA_SEARCH = 'https://itunes.apple.com/search?term=Eric+Clapton+Layla&country=ES&entity=song&limit=10'
+
+const QUEEN_AND_LAYLA_DECK_CSV = `type,url,top,center,bottom
+song,https://open.spotify.com/track/4u7EnebtmKWzUH433cf5Qv,Bohemian Rhapsody,1975,Queen
+song,https://open.spotify.com/track/0aaaaaaaaaaaaaaaaaaaaa,Layla,1970,Eric Clapton`
 
 const QUEEN_DECK_CSV = `type,url,top,center,bottom
 song,https://open.spotify.com/track/4u7EnebtmKWzUH433cf5Qv,Bohemian Rhapsody,1975,Queen
@@ -46,7 +53,7 @@ function setup({
   return { phone, clock, storage }
 }
 
-async function hosting(options: { deckCsv?: string } = {}) {
+async function hosting(options: { deckCsv?: string; transport?: FakeTransport } = {}) {
   const database = new InMemoryLinkedGameDatabase()
   const connect = async () => database.connect('host-uid')
   const hosted = setup({ ...options, connect })
@@ -65,6 +72,14 @@ async function joinAsGuest(database: InMemoryLinkedGameDatabase, joinCode: strin
   return { guest: result.guest, board }
 }
 
+async function guestPhone(database: InMemoryLinkedGameDatabase, joinCode: string, name = 'Bea') {
+  const guest = setup({ connect: async () => database.connect(`${name}-phone-uid`) })
+  guest.phone.board.startNew()
+  const result = await guest.phone.join(joinCode, name)
+  if (result.outcome !== 'joined') throw new Error(`Expected to join, got ${result.outcome}`)
+  return guest
+}
+
 function endedFor(guest: LinkedGuest) {
   let ended = false
   guest.onEnded(() => (ended = true))
@@ -75,6 +90,85 @@ function queenTransport() {
   const transport = new FakeTransport()
   transport.respond(BOHEMIAN_RHAPSODY_SEARCH, itunesBohemianRhapsody)
   return transport
+}
+
+function queenAndLaylaTransport() {
+  const transport = queenTransport()
+  transport.respond(LAYLA_SEARCH, itunesLayla)
+  return transport
+}
+
+type Role = 'alone' | 'host' | 'guest'
+
+const ROLES: Role[] = ['alone', 'host', 'guest']
+
+async function playingAs(role: Role, { withBoard }: { withBoard: boolean }) {
+  if (role === 'alone') {
+    const alone = setup()
+    if (withBoard) alone.phone.board.startNew()
+    await alone.phone.start()
+    return { phone: alone.phone, driver: alone.phone, clock: alone.clock }
+  }
+  const host = await hosting()
+  if (role === 'host') {
+    if (withBoard) host.phone.board.startNew()
+    host.phone.startHostedGame('Ana')
+    return { phone: host.phone, driver: host.phone, clock: host.clock }
+  }
+  const guest = setup({ connect: async () => host.database.connect('Bea-phone-uid') })
+  if (withBoard) {
+    guest.phone.board.startNew()
+    await guest.phone.join(host.joinCode, 'Bea')
+  } else {
+    guest.phone.resumeFollowing(await guestRejoiningWithoutBoard(host.database, host.joinCode))
+  }
+  host.phone.startHostedGame('Ana')
+  return { phone: guest.phone, driver: host.phone, clock: host.clock }
+}
+
+async function guestRejoiningWithoutBoard(database: InMemoryLinkedGameDatabase, joinCode: string) {
+  const store = database.connect('Bea-phone-uid')
+  const board = createBoard({ storage: new InMemoryStorage(), random: fixedRandom(0.3) })
+  board.startNew()
+  const result = await joinLinkedGame({ store, board, joinCode, name: 'Bea' })
+  if (result.outcome !== 'joined') throw new Error(`Expected to join, got ${result.outcome}`)
+  return result.guest
+}
+
+async function revealedAs(role: Role, options: { withBoard: boolean }) {
+  const playing = await playingAs(role, options)
+  await playing.clock.run(6000)
+  playing.driver.reveal()
+  return playing
+}
+
+async function guestAtNextTurn(guess: string) {
+  const host = await hosting({ deckCsv: QUEEN_AND_LAYLA_DECK_CSV, transport: queenAndLaylaTransport() })
+  const guest = await guestPhone(host.database, host.joinCode)
+  host.phone.startHostedGame('Ana')
+  await host.clock.run(6000)
+  guest.phone.board.writeGuess(guess)
+  host.phone.reveal()
+  const previousColour = turnColourOf(guest.phone)
+  const nextTurn = host.phone.nextSong()
+  await host.clock.run(6000)
+  await nextTurn
+  return { host, guest: guest.phone, previousColour }
+}
+
+function guessesOf(phone: Phone) {
+  if (phone.state.kind !== 'playing' || phone.state.role === 'alone') throw new Error('The Phone is not in a Linked Game')
+  return phone.state.guesses
+}
+
+function turnColourOf(phone: Phone): CategoryColour {
+  const turn = turnOf(phone)
+  if (!('category' in turn)) throw new Error(`No Category on the ${turn.stage} stage`)
+  return categoryColour(turn.category.id)
+}
+
+function squaresOf(board: Board, matches: (colour: CategoryColour) => boolean): number[] {
+  return board.squares.flatMap((square, index) => (matches(square.colour) ? [index] : []))
 }
 
 async function playUntilSnippet(phone: Phone, clock: FakeClock) {
@@ -368,18 +462,6 @@ describe('Phone', () => {
       expect(phone.state).toMatchObject({ kind: 'playing', role: 'host', connected: false })
     })
 
-    it('opens the Turn marking on the Card when a Board exists', async () => {
-      const { phone, clock } = await hosting()
-      phone.board.startNew()
-      phone.startHostedGame('Ana')
-      await clock.run(6000)
-
-      phone.reveal()
-
-      expect(phone.board.turnMarking?.colour).toBe(categoryColour(BEFORE_2000.id))
-      expect(turnMarkingOf(phone)).toMatchObject({ fromPreviousTurn: false })
-    })
-
     it('stays at home and ends the Linked Game when the Draw pile allows no Song', async () => {
       const { phone, storage, connect } = await hosting({ deckCsv: 'type,url,top,center,bottom' })
       await settle()
@@ -440,6 +522,125 @@ describe('Phone', () => {
     })
   })
 
+  describe('following a Linked Game as a Guest', () => {
+    it('joins the Linked Game and waits for the Host', async () => {
+      const host = await hosting()
+      host.phone.nameHost('Ana')
+
+      const { phone } = await guestPhone(host.database, host.joinCode)
+
+      expect(phone.state).toEqual<PhoneState>({
+        kind: 'playing',
+        role: 'guest',
+        joinCode: host.joinCode,
+        turn: { stage: 'waiting' },
+        players: [
+          { name: 'Ana', host: true },
+          { name: 'Bea', host: false },
+        ],
+        guesses: [
+          { name: 'Ana', host: true, handedIn: false },
+          { name: 'Bea', host: false, handedIn: false },
+        ],
+        bingoCaller: undefined,
+        connected: true,
+        turnMarking: undefined,
+      })
+    })
+
+    it("follows the Host's Roulette, Snippet and Card without driving the Snippet", async () => {
+      const host = await hosting()
+      const { phone } = await guestPhone(host.database, host.joinCode)
+      const turns = []
+
+      host.phone.startHostedGame('Ana')
+      turns.push(turnOf(phone))
+      await host.clock.run(6000)
+      turns.push(turnOf(phone))
+      host.phone.reveal()
+      turns.push(turnOf(phone))
+
+      expect(turns).toEqual([
+        { stage: 'roulette', categories: BEGINNERS, category: BEFORE_2000 },
+        { stage: 'snippet', categories: BEGINNERS, category: BEFORE_2000 },
+        { stage: 'card', categories: BEGINNERS, category: BEFORE_2000, card: BOHEMIAN_RHAPSODY_CARD },
+      ])
+    })
+
+    it('ignores the Turn commands', async () => {
+      const host = await hosting()
+      const { phone, clock } = await guestPhone(host.database, host.joinCode)
+      host.phone.startHostedGame('Ana')
+      await host.clock.run(6000)
+
+      phone.reveal()
+      phone.pause()
+      void phone.nextSong()
+      await clock.run(6000)
+
+      expect(turnOf(phone).stage).toBe('snippet')
+      expect(turnOf(host.phone)).toMatchObject({ stage: 'snippet', snippet: { playback: 'running' } })
+    })
+
+    it('does not join with an unknown Join code', async () => {
+      const database = new InMemoryLinkedGameDatabase()
+      const { phone } = setup({ connect: async () => database.connect('Bea-uid') })
+
+      const result = await phone.join('ZZZZ', 'Bea')
+
+      expect(result).toEqual({ outcome: 'unknown-join-code' })
+      expect(phone.state.kind).toBe('home')
+    })
+
+    it('asks for a Board before joining', async () => {
+      const host = await hosting()
+      const { phone } = setup({ connect: async () => host.database.connect('Bea-uid') })
+
+      const result = await phone.join(host.joinCode, 'Bea')
+
+      expect(result).toEqual({ outcome: 'needs-board' })
+      expect(phone.state.kind).toBe('home')
+    })
+
+    it('remembers the Linked Game it follows', async () => {
+      const host = await hosting()
+      const { storage } = await guestPhone(host.database, host.joinCode)
+
+      const resumed = await resumeLinkedGame({ storage, connect: async () => host.database.connect('Bea-phone-uid') })
+
+      expect(resumed).toMatchObject({ role: 'guest', session: { joinCode: host.joinCode } })
+    })
+
+    it('returns home and forgets the Linked Game when the Host ends it', async () => {
+      const host = await hosting()
+      const { phone, storage } = await guestPhone(host.database, host.joinCode)
+      phone.board.startNew()
+      host.phone.startHostedGame('Ana')
+      await host.clock.run(6000)
+      host.phone.reveal()
+
+      host.phone.leave()
+      await settle()
+
+      expect(phone.state).toEqual<PhoneState>({ kind: 'home', starting: false, hostingFailed: false })
+      expect(storage.get('temazo.linkedSession')).toBeNull()
+      expect(phone.board.turnMarking).toBeUndefined()
+    })
+
+    it('leaves at any time, returning home while the Linked Game goes on', async () => {
+      const host = await hosting()
+      const { phone, storage } = await guestPhone(host.database, host.joinCode)
+      host.phone.startHostedGame('Ana')
+
+      phone.leave()
+      await settle()
+
+      expect(phone.state).toEqual<PhoneState>({ kind: 'home', starting: false, hostingFailed: false })
+      expect(storage.get('temazo.linkedSession')).toBeNull()
+      expect(host.phone.state).toMatchObject({ kind: 'playing', players: [{ name: 'Ana', host: true }] })
+    })
+  })
+
   describe('leaving', () => {
     it('returns home', async () => {
       const { phone, clock } = setup()
@@ -483,23 +684,36 @@ describe('Phone', () => {
   })
 
   describe('Turn marking', () => {
-    it('opens on the Card in the Category colour when a Board exists', async () => {
-      const { phone, clock } = setup()
-      phone.board.startNew()
-
-      await playUntilCard(phone, clock)
+    it.each(ROLES)('opens on the Card in the Category colour when a Board exists, playing %s', async (role) => {
+      const { phone } = await revealedAs(role, { withBoard: true })
 
       expect(phone.board.turnMarking?.colour).toBe(categoryColour(BEFORE_2000.id))
-      expect(turnMarkingOf(phone)).toMatchObject({ fromPreviousTurn: false, awaitingGuess: false })
+      expect(turnMarkingOf(phone)).toMatchObject({ fromPreviousTurn: false, awaitingGuess: false, markedIndex: undefined })
     })
 
-    it('does not open on the Card when no Board exists', async () => {
-      const { phone, clock } = setup()
+    it.each(ROLES)('does not open on the Card when no Board exists, playing %s', async (role) => {
+      const { phone } = await revealedAs(role, { withBoard: false })
 
-      await playUntilCard(phone, clock)
-
+      expect(turnOf(phone).stage).toBe('card')
       expect(phone.board.turnMarking).toBeUndefined()
       expect(turnMarkingOf(phone)).toBeUndefined()
+    })
+
+    it.each(ROLES)('moves to the previous Turn when the next Turn starts, playing %s', async (role) => {
+      const { phone, driver } = await revealedAs(role, { withBoard: true })
+
+      void driver.nextSong()
+
+      expect(turnOf(phone).stage).toBe('roulette')
+      expect(phone.board.turnMarking?.fromPreviousTurn).toBe(true)
+    })
+
+    it.each(ROLES)('closes when leaving, playing %s', async (role) => {
+      const { phone } = await revealedAs(role, { withBoard: true })
+
+      phone.leave()
+
+      expect(phone.board.turnMarking).toBeUndefined()
     })
 
     it('lets the player Mark a square for the Guess handed in this Turn', async () => {
@@ -515,7 +729,7 @@ describe('Phone', () => {
       expect(turnMarkingOf(phone)).toMatchObject({ awaitingGuess: false, markable: [], markedIndex: index })
     })
 
-    it('moves to the previous Turn when the next Turn starts', async () => {
+    it('shows a previous Turn with a pending Mark once the next Turn starts', async () => {
       const { phone, clock } = setup()
       phone.board.startNew()
       phone.board.writeGuess('Queen')
@@ -524,8 +738,114 @@ describe('Phone', () => {
 
       void phone.nextSong()
 
-      expect(phone.board.turnMarking?.fromPreviousTurn).toBe(true)
       expect(turnMarkingOf(phone)).toMatchObject({ fromPreviousTurn: true })
+    })
+
+    describe('as a Guest', () => {
+      it("lets a Guest with a handed-in Guess mark one square of the Turn's Category colour after the Reveal", async () => {
+        const host = await hosting()
+        const { phone } = await guestPhone(host.database, host.joinCode)
+        host.phone.startHostedGame('Ana')
+        await host.clock.run(6000)
+        phone.board.writeGuess('Antes')
+        host.phone.reveal()
+        const colour = turnColourOf(phone)
+        const [other] = squaresOf(phone.board, (current) => current !== colour)
+        const [first, second] = squaresOf(phone.board, (current) => current === colour)
+
+        expect(phone.board.turnMarking?.mark(other)).toBe(false)
+        expect(phone.board.turnMarking?.mark(first)).toBe(true)
+        expect(phone.board.turnMarking?.mark(second)).toBe(false)
+        expect(phone.board.squares.filter((square) => square.marked)).toEqual([{ colour, marked: true, guess: 'Antes' }])
+      })
+
+      it('gives a Guest no Turn marking before the Reveal', async () => {
+        const host = await hosting()
+        const { phone } = await guestPhone(host.database, host.joinCode)
+        host.phone.startHostedGame('Ana')
+        await host.clock.run(6000)
+        phone.board.writeGuess('Antes')
+        phone.board.handInGuess()
+
+        expect(turnMarkingOf(phone)).toBeUndefined()
+      })
+
+      it('keeps a Guest without a handed-in Guess from marking in that Turn', async () => {
+        const host = await hosting()
+        const { phone } = await guestPhone(host.database, host.joinCode)
+        host.phone.startHostedGame('Ana')
+        await host.clock.run(6000)
+        host.phone.reveal()
+        const [square] = squaresOf(phone.board, (colour) => colour === turnColourOf(phone))
+
+        expect(phone.board.turnMarking?.mark(square)).toBe(false)
+        expect(phone.board.squares.some((current) => current.marked)).toBe(false)
+      })
+
+      it('hands in the Guest draft when the Host reveals the Card', async () => {
+        const host = await hosting()
+        const { phone } = await guestPhone(host.database, host.joinCode)
+        host.phone.startHostedGame('Ana')
+        await host.clock.run(6000)
+        phone.board.writeGuess('Antes')
+
+        host.phone.reveal()
+
+        expect(guessesOf(host.phone)[1]).toEqual({ name: 'Bea', host: false, handedIn: true, text: 'Antes' })
+        expect(guessesOf(phone)[1]).toEqual({ name: 'Bea', host: false, handedIn: true, text: 'Antes' })
+      })
+
+      it('resets the Guest Guess for the next Turn', async () => {
+        const { host, guest } = await guestAtNextTurn('Antes')
+
+        expect(guessesOf(host.phone)[1]).toEqual({ name: 'Bea', host: false, handedIn: false })
+        expect(guest.board.guess).toEqual({ status: 'draft', text: '' })
+      })
+
+      it("lets a Guest mark the previous Turn's colour while the next Turn plays", async () => {
+        const { guest, previousColour } = await guestAtNextTurn('Antes')
+        const [square] = squaresOf(guest.board, (colour) => colour === previousColour)
+
+        expect(turnMarkingOf(guest)?.fromPreviousTurn).toBe(true)
+        expect(guest.board.turnMarking?.mark(square)).toBe(true)
+        expect(guest.board.squares[square]).toEqual({ colour: previousColour, marked: true, guess: 'Antes' })
+      })
+
+      it("keeps the next Turn's Guess and the previous Turn's pending Mark apart for a Guest", async () => {
+        const { host, guest, previousColour } = await guestAtNextTurn('Antes')
+
+        guest.board.writeGuess('Después')
+        guest.board.handInGuess()
+        guest.board.turnMarking?.mark(squaresOf(guest.board, (colour) => colour === previousColour)[0])
+
+        expect(guest.board.guess).toEqual({ status: 'handedIn', text: 'Después' })
+        expect(guest.board.squares.filter((square) => square.marked)).toEqual([
+          { colour: previousColour, marked: true, guess: 'Antes' },
+        ])
+        expect(guessesOf(host.phone)[1]).toEqual({ name: 'Bea', host: false, handedIn: true })
+      })
+
+      it('attributes no tick to the next Turn for a late Mark', async () => {
+        const { host, guest, previousColour } = await guestAtNextTurn('Antes')
+        const marked = guest.board.turnMarking?.mark(squaresOf(guest.board, (colour) => colour === previousColour)[0])
+
+        host.phone.reveal()
+
+        expect(marked).toBe(true)
+        expect(guessesOf(host.phone)[1]).toEqual({ name: 'Bea', host: false, handedIn: false })
+      })
+
+      it("ends a Guest's previous Turn marking at the next Reveal", async () => {
+        const { host, guest, previousColour } = await guestAtNextTurn('Antes')
+        const previous = guest.board.turnMarking
+        guest.board.writeGuess('Después')
+
+        host.phone.reveal()
+
+        expect(previous?.mark(squaresOf(guest.board, (colour) => colour === previousColour)[0])).toBe(false)
+        expect(guest.board.turnMarking?.fromPreviousTurn).toBe(false)
+        expect(guest.board.turnMarking?.awaitingGuess).toBe('Después')
+      })
     })
   })
 })

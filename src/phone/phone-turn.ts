@@ -1,6 +1,7 @@
 import type { Board } from '../board/board'
 import { CATEGORIES_BY_DIFFICULTY, categoryColour, type Category, type Difficulty } from '../game/categories'
 import type { Card, Playback, Turn } from '../game/game'
+import type { LinkedTurn } from '../linked/linked-turn'
 
 export type PhoneSnippet = { url: string; playback: Playback; take: number }
 
@@ -35,6 +36,13 @@ export function phoneTurnOfGame(turn: Turn, difficulty: Difficulty): PhoneTurn {
     case 'offline':
       return { stage: turn.phase }
   }
+}
+
+export function phoneTurnOfLinked(turn: LinkedTurn): PhoneTurn {
+  if (turn.phase === 'waiting') return { stage: 'waiting' }
+  const categories = CATEGORIES_BY_DIFFICULTY[turn.difficulty]
+  if (turn.phase === 'reveal') return { stage: 'card', categories, category: turn.category, card: turn.card }
+  return { stage: turn.phase, categories, category: turn.category }
 }
 
 export function markTurnOnBoard(board: Board, turn: PhoneTurn): void {
