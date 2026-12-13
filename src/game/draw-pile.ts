@@ -125,8 +125,8 @@ export class DrawPile {
     return next
   }
 
-  markDrawn(songId: string): void {
-    const { deck, remaining } = this.loadDrawOrder(this.liveSelection())
+  markDrawn(songId: string, selection = this.liveSelection()): void {
+    const { deck, remaining } = this.loadDrawOrder(selection)
     this.saveDrawOrder({ deck, remaining: remaining.filter((remainingId) => remainingId !== songId) })
   }
 
@@ -140,6 +140,7 @@ export class DrawPile {
   }
 
   private settingsChanged(): void {
+    this.currentState = undefined
     this.prepareNext()
     this.notify()
   }

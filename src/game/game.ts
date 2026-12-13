@@ -111,7 +111,7 @@ export class Game {
   reveal(): void {
     if (this.left || this.currentTurn.phase !== 'playing' || !this.currentSong) return
     const { id, artist, year, title } = this.currentSong
-    this.drawPile.markDrawn(id)
+    this.drawPile.markDrawn(id, this.settings)
     this.update({ phase: 'revealed', category: this.currentTurn.category, card: { artist, year, title } })
     this.drawPile.prepareNext(this.settings)
   }
@@ -133,6 +133,7 @@ export class Game {
   }
 
   private update(turn: Turn): void {
+    if (this.left) return
     this.currentTurn = turn
     for (const listener of this.listeners) listener(turn)
   }
