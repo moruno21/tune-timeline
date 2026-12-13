@@ -1,5 +1,6 @@
 <script lang="ts">
   import BackLink from './BackLink.svelte'
+  import { decadeLabel } from './game-summary'
   import { cardColour } from './game/card-colour'
   import type { Difficulty } from './game/categories'
   import type { RejectionReason } from './game/deck'
@@ -32,10 +33,6 @@
 
   function toggleDecade(decade: number, allowed: boolean) {
     drawPile.setDecadeAllowed(decade, allowed)
-  }
-
-  function decadeLabel(decade: number) {
-    return decade < 2000 ? `${decade % 100}s` : `${decade}s`
   }
 
   function reshuffleFromSettings() {
