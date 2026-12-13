@@ -93,7 +93,7 @@ button {
 }
 
 :where(button, a, [tabindex]):focus-visible,
-label:has(input:focus-visible) {
+label:has(input[type='file']:focus-visible) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
