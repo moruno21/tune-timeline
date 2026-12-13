@@ -24,27 +24,37 @@
   }
 </script>
 
-<form class="guess" onsubmit={handIn}>
-  <label for="guess-text">Tu respuesta</label>
-  <input
-    id="guess-text"
-    type="text"
-    autocomplete="off"
-    placeholder="Escribe tu respuesta"
-    value={guess.text}
-    readonly={guess.status !== 'draft' || locked}
-    oninput={(event) => onwrite(event.currentTarget.value)}
-  />
-  {#if marked}
-    <p class="hint" role="status">Casilla marcada en este turno</p>
-  {:else if guess.status === 'draft' && !locked}
-    <button class="button primary" type="submit" disabled={blank}>Entregar</button>
-  {:else if guess.status === 'handedIn' && locked}
-    <p class="hint" role="status">Si la mesa la da por buena, marca una casilla de este color</p>
-  {:else if guess.status === 'handedIn'}
-    <p class="hint" role="status">Respuesta entregada</p>
-  {/if}
-</form>
+{#if locked}
+  <p class="collapsed" role="status">
+    {#if marked}
+      Casilla marcada en este turno
+    {:else if guess.status === 'handedIn'}
+      Tu respuesta: <strong>{guess.text}</strong>
+    {:else}
+      Sin respuesta entregada
+    {/if}
+  </p>
+{:else}
+  <form class="guess" onsubmit={handIn}>
+    <label for="guess-text">Tu respuesta</label>
+    <input
+      id="guess-text"
+      type="text"
+      autocomplete="off"
+      placeholder="Escribe tu respuesta"
+      value={guess.text}
+      readonly={guess.status !== 'draft'}
+      oninput={(event) => onwrite(event.currentTarget.value)}
+    />
+    {#if marked}
+      <p class="hint" role="status">Casilla marcada en este turno</p>
+    {:else if guess.status === 'draft'}
+      <button class="button primary" type="submit" disabled={blank}>Entregar</button>
+    {:else}
+      <p class="hint" role="status">Respuesta entregada</p>
+    {/if}
+  </form>
+{/if}
 
 <style>
   .guess {
@@ -78,6 +88,18 @@
   input:focus-visible {
     outline: none;
     box-shadow: var(--focus-ring);
+  }
+
+  .collapsed {
+    box-sizing: border-box;
+    width: min(100%, 420px);
+    margin: 0;
+    color: var(--text-muted);
+    overflow-wrap: anywhere;
+  }
+
+  .collapsed strong {
+    color: var(--text);
   }
 
   .hint {
