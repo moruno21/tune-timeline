@@ -1,21 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { createBoard, type Board } from '../board/board'
 import { CATEGORIES_BY_DIFFICULTY, categoryColour, type CategoryColour } from '../game/categories'
-import { FakeClock, FakeTransport, InMemoryStorage, fixedRandom, singleIncludedDeck } from '../game/fakes'
-import itunesLayla from '../game/fixtures/itunes-search-eric-clapton-layla.json'
-import itunesBohemianRhapsody from '../game/fixtures/itunes-search-queen-bohemian-rhapsody.json'
+import { FakeClock, FakeSnippetFinder, InMemoryStorage, fixedRandom, singleIncludedDeck } from '../game/fakes'
 import { InMemoryLinkedGameDatabase } from '../linked/in-memory-linked-game-store'
 import { joinLinkedGame, type JoinResult, type LinkedGuest } from '../linked/linked-game'
 import type { LinkedGameStore } from '../linked/linked-game-store'
 import { rememberLinkedSession, resumeLinkedGame } from '../linked/linked-resume'
 import { createPhone, type Phone, type PhoneState } from './phone'
 
-const BOHEMIAN_RHAPSODY_SEARCH =
-  'https://itunes.apple.com/search?term=Queen+Bohemian+Rhapsody&country=ES&entity=song&limit=10'
-const BOHEMIAN_RHAPSODY_SNIPPET =
-  'https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/44/10/de/4410de9b-4b10-c763-baf8-c4911c032248/mzaf_3700911105004619705.plus.aac.p.m4a'
+const BOHEMIAN_RHAPSODY_SNIPPET = 'https://snippets.example/bohemian-rhapsody.m4a'
 
-const LAYLA_SEARCH = 'https://itunes.apple.com/search?term=Eric+Clapton+Layla&country=ES&entity=song&limit=10'
 
 const QUEEN_AND_LAYLA_DECK_CSV = `type,url,top,center,bottom
 song,https://open.spotify.com/track/4u7EnebtmKWzUH433cf5Qv,Bohemian Rhapsody,1975,Queen
@@ -38,7 +32,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 type SetupOptions = {
   deckCsv?: string
-  transport?: FakeTransport
+  snippetFinder?: FakeSnippetFinder
   connect?: () => Promise<LinkedGameStore>
   storage?: InMemoryStorage
 }
@@ -51,14 +45,14 @@ async function setup(options: SetupOptions = {}) {
 
 function createTestPhone({
   deckCsv = QUEEN_DECK_CSV,
-  transport = queenTransport(),
+  snippetFinder = queenSnippetFinder(),
   connect = (): Promise<LinkedGameStore> => new Promise(() => {}),
   storage = new InMemoryStorage(),
 }: SetupOptions = {}) {
   const clock = new FakeClock()
   const phone = createPhone({
     includedDecks: singleIncludedDeck(deckCsv),
-    transport,
+    snippetFinder,
     storage,
     random: fixedRandom(0),
     clock,
@@ -68,7 +62,7 @@ function createTestPhone({
   return { phone, clock, storage }
 }
 
-async function hosting(options: { deckCsv?: string; transport?: FakeTransport } = {}) {
+async function hosting(options: { deckCsv?: string; snippetFinder?: FakeSnippetFinder } = {}) {
   const database = new InMemoryLinkedGameDatabase()
   const connect = async () => database.connect('host-uid')
   const hosted = await setup({ ...options, connect })
@@ -101,16 +95,12 @@ function endedFor(guest: LinkedGuest) {
   return () => ended
 }
 
-function queenTransport() {
-  const transport = new FakeTransport()
-  transport.respond(BOHEMIAN_RHAPSODY_SEARCH, itunesBohemianRhapsody)
-  return transport
+function queenSnippetFinder() {
+  return new FakeSnippetFinder().found('Bohemian Rhapsody', BOHEMIAN_RHAPSODY_SNIPPET)
 }
 
-function queenAndLaylaTransport() {
-  const transport = queenTransport()
-  transport.respond(LAYLA_SEARCH, itunesLayla)
-  return transport
+function queenAndLaylaSnippetFinder() {
+  return queenSnippetFinder().found('Layla', 'https://snippets.example/layla.m4a')
 }
 
 type Role = 'alone' | 'host' | 'guest'
@@ -166,7 +156,7 @@ async function revealedAs(role: Role, options: { withBoard: boolean }) {
 }
 
 async function guestAtNextTurn(guess: string) {
-  const host = await hosting({ deckCsv: QUEEN_AND_LAYLA_DECK_CSV, transport: queenAndLaylaTransport() })
+  const host = await hosting({ deckCsv: QUEEN_AND_LAYLA_DECK_CSV, snippetFinder: queenAndLaylaSnippetFinder() })
   const guest = await guestPhone(host.database, host.joinCode)
   host.phone.startHostedGame('Ana')
   await host.clock.run(6000)
@@ -289,7 +279,7 @@ describe('Phone', () => {
   })
 
   it('reaches the offline stage when the Snippet cannot be found', async () => {
-    const { phone, clock } = await setup({ transport: new FakeTransport() })
+    const { phone, clock } = await setup({ snippetFinder: new FakeSnippetFinder() })
 
     await playUntilSnippet(phone, clock)
 

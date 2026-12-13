@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { IncludedDeck } from './deck'
 import { createDrawPile } from './draw-pile'
-import { FakeTransport, InMemoryStorage, fixedRandom } from './fakes'
+import { FakeSnippetFinder, InMemoryStorage, fixedRandom } from './fakes'
 import { snapshotSettings } from './game-settings'
 import { createPreferences } from './preferences'
 
@@ -18,7 +18,7 @@ function phoneOn(storage: InMemoryStorage) {
   const preferences = createPreferences({ storage })
   const drawPile = createDrawPile({
     includedDecks: INCLUDED_DECKS,
-    transport: new FakeTransport(),
+    snippetFinder: new FakeSnippetFinder(),
     storage,
     random: fixedRandom(0),
   })

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { IncludedDeck } from './deck'
 import { createDrawPile, IMPORTED_DECK_ID, type DrawPile, type DrawPileState } from './draw-pile'
-import { FakeTransport, InMemoryStorage, fixedRandom, singleIncludedDeck } from './fakes'
+import { FakeSnippetFinder, InMemoryStorage, fixedRandom, singleIncludedDeck } from './fakes'
 
 const SMALL_DECK_CSV = `type,url,top,center,bottom
 song,https://open.spotify.com/track/AAAAAAAAAAAAAAAAAAAAAA,Song A,1961,Artist A
@@ -13,36 +13,12 @@ const SMALL_DECK_TITLES = ['Song A', 'Song B', 'Song C', 'Song D']
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 
-const itunesSearch = (letter: string) =>
-  `https://itunes.apple.com/search?${new URLSearchParams({ term: `Artist ${letter} Song ${letter}`, country: 'ES', entity: 'song', limit: '10' })}`
-
-const deezerSearch = (letter: string) =>
-  `https://api.deezer.com/search?${new URLSearchParams({ q: `Artist ${letter} Song ${letter}`, limit: '10', output: 'jsonp' })}`
-
 const snippetOf = (letter: string) => `https://snippets.example/${letter}.m4a`
 
-function respondFound(transport: FakeTransport, letter: string) {
-  const track = {
-    trackId: letter.charCodeAt(0),
-    artistName: `Artist ${letter}`,
-    trackName: `Song ${letter}`,
-    collectionName: `Album ${letter}`,
-    releaseDate: '1990-01-01T12:00:00Z',
-    previewUrl: snippetOf(letter),
-  }
-  transport.respond(itunesSearch(letter), { results: [track] })
-  transport.respond(`https://itunes.apple.com/lookup?id=${track.trackId}&country=ES`, { results: [track] })
-}
-
-function respondSilent(transport: FakeTransport, letter: string) {
-  transport.respond(itunesSearch(letter), { results: [] })
-  transport.respond(deezerSearch(letter), { data: [] })
-}
-
-function smallDeckTransport() {
-  const transport = new FakeTransport()
-  for (const letter of ['A', 'B', 'C', 'D']) respondFound(transport, letter)
-  return transport
+function smallDeckSnippetFinder() {
+  const snippetFinder = new FakeSnippetFinder()
+  for (const letter of ['A', 'B', 'C', 'D']) snippetFinder.found(`Song ${letter}`, snippetOf(letter))
+  return snippetFinder
 }
 
 function seededRandom(seed: number) {
@@ -57,10 +33,10 @@ function setupDrawPile(
   includedDecks: IncludedDeck[],
   storage = new InMemoryStorage(),
   random = seededRandom(42),
-  transport = smallDeckTransport(),
+  snippetFinder = smallDeckSnippetFinder(),
 ) {
-  const drawPile = createDrawPile({ includedDecks, transport, storage, random })
-  return { drawPile, storage, transport }
+  const drawPile = createDrawPile({ includedDecks, snippetFinder, storage, random })
+  return { drawPile, storage, snippetFinder }
 }
 
 function setupSmallDeck(storage = new InMemoryStorage(), random = seededRandom(42)) {
@@ -282,10 +258,10 @@ describe('Subscribers', () => {
   })
 
   it('are notified when a Silent Song is found', async () => {
-    const transport = new FakeTransport()
-    respondSilent(transport, 'A')
-    respondFound(transport, 'B')
-    const { drawPile } = setupDrawPile(singleIncludedDeck(SMALL_DECK_CSV), new InMemoryStorage(), fixedRandom(0), transport)
+    const snippetFinder = new FakeSnippetFinder()
+    snippetFinder.missing('Song A')
+    snippetFinder.found('Song B', snippetOf('B'))
+    const { drawPile } = setupDrawPile(singleIncludedDeck(SMALL_DECK_CSV), new InMemoryStorage(), fixedRandom(0), snippetFinder)
     const states: DrawPileState[] = []
     drawPile.subscribe((state) => states.push(state))
 
@@ -435,9 +411,9 @@ song,https://open.spotify.com/track/DDDDDDDDDDDDDDDDDDDDDD,Song D,199x,Artist D`
   })
 
   it('looks up the next Snippet again right after a Deck is imported', async () => {
-    const { drawPile, transport } = setupDrawPile([])
+    const { drawPile, snippetFinder } = setupDrawPile([])
     await settle()
-    const requestsBeforeImport = transport.requests.length
+    const lookupsBeforeImport = snippetFinder.lookedUpTitles.length
 
     drawPile.importDeck(
       `type,url,top,center,bottom
@@ -446,7 +422,7 @@ song,https://open.spotify.com/track/CCCCCCCCCCCCCCCCCCCCCC,Song C,1983,Artist C`
     )
     await settle()
 
-    expect(transport.requests.slice(requestsBeforeImport)).toEqual([itunesSearch('C')])
+    expect(snippetFinder.lookedUpTitles.slice(lookupsBeforeImport)).toEqual(['Song C'])
   })
 
   it('keeps the current Decks and draw order when the imported CSV has no valid Song', async () => {
@@ -604,17 +580,17 @@ describe('Included Decks', () => {
   })
 
   it('prepares the next Song of the new selection as soon as a Deck is deselected', async () => {
-    const { drawPile, transport } = setupThreeDecks(new InMemoryStorage(), fixedRandom(0.99))
+    const { drawPile, snippetFinder } = setupThreeDecks(new InMemoryStorage(), fixedRandom(0.99))
     drawPile.subscribe(() => {})
     await settle()
     drawPile.setDeckSelected('latin', false)
     await settle()
-    const requestsBeforeTaking = transport.requests.length
+    const lookupsBeforeTaking = snippetFinder.lookedUpTitles.length
 
     const next = await drawPile.takeNext()
 
     expect(next?.kind === 'song' ? next.song.title : undefined).not.toBe('Song D')
-    expect(transport.requests).toHaveLength(requestsBeforeTaking)
+    expect(snippetFinder.lookedUpTitles).toHaveLength(lookupsBeforeTaking)
   })
 
   it('reshuffles exactly the current selection on "Barajar de nuevo" once it is exhausted', async () => {
@@ -751,16 +727,16 @@ song,https://open.spotify.com/track/AAAAAAAAAAAAAAAAAAAAAA,Song A,1961,Artist A
 song,https://open.spotify.com/track/BBBBBBBBBBBBBBBBBBBBBB,Song B,1972,Artist B
 song,https://open.spotify.com/track/CCCCCCCCCCCCCCCCCCCCCC,Song C,1983,Artist C`
 
-function setupInOrder(transport: FakeTransport, storage = new InMemoryStorage()) {
-  return setupDrawPile(singleIncludedDeck(SILENT_DECK_CSV), storage, fixedRandom(0), transport)
+function setupInOrder(snippetFinder: FakeSnippetFinder, storage = new InMemoryStorage()) {
+  return setupDrawPile(singleIncludedDeck(SILENT_DECK_CSV), storage, fixedRandom(0), snippetFinder)
 }
 
 describe('Silent Songs', () => {
   it('skips a Song with no Snippet on either provider and takes the following one', async () => {
-    const transport = new FakeTransport()
-    respondSilent(transport, 'A')
-    respondFound(transport, 'B')
-    const { drawPile } = setupInOrder(transport)
+    const snippetFinder = new FakeSnippetFinder()
+    snippetFinder.missing('Song A')
+    snippetFinder.found('Song B', snippetOf('B'))
+    const { drawPile } = setupInOrder(snippetFinder)
 
     const next = await drawPile.takeNext()
 
@@ -768,13 +744,13 @@ describe('Silent Songs', () => {
   })
 
   it('never draws a Silent Song again, also after the app is reloaded and reshuffled', async () => {
-    const transport = new FakeTransport()
-    respondSilent(transport, 'A')
-    respondFound(transport, 'B')
-    respondFound(transport, 'C')
-    const firstSession = setupInOrder(transport)
+    const snippetFinder = new FakeSnippetFinder()
+    snippetFinder.missing('Song A')
+    snippetFinder.found('Song B', snippetOf('B'))
+    snippetFinder.found('Song C', snippetOf('C'))
+    const firstSession = setupInOrder(snippetFinder)
     await drawTitle(firstSession.drawPile)
-    const { drawPile } = setupInOrder(transport, firstSession.storage)
+    const { drawPile } = setupInOrder(snippetFinder, firstSession.storage)
 
     drawPile.reshuffle()
 
@@ -782,14 +758,14 @@ describe('Silent Songs', () => {
   })
 
   it('lists every Silent Song with its artist, title and year, also after the app is reloaded', async () => {
-    const transport = new FakeTransport()
-    respondSilent(transport, 'A')
-    respondSilent(transport, 'B')
-    respondFound(transport, 'C')
-    const firstSession = setupInOrder(transport)
+    const snippetFinder = new FakeSnippetFinder()
+    snippetFinder.missing('Song A')
+    snippetFinder.missing('Song B')
+    snippetFinder.found('Song C', snippetOf('C'))
+    const firstSession = setupInOrder(snippetFinder)
     await firstSession.drawPile.takeNext()
 
-    const { drawPile } = setupInOrder(transport, firstSession.storage)
+    const { drawPile } = setupInOrder(snippetFinder, firstSession.storage)
 
     expect(drawPile.state.silentSongs).toEqual([
       { artist: 'Artist A', title: 'Song A', year: 1961 },
@@ -798,7 +774,7 @@ describe('Silent Songs', () => {
   })
 
   it('has no Silent Songs before any is found', () => {
-    const { drawPile } = setupInOrder(new FakeTransport())
+    const { drawPile } = setupInOrder(new FakeSnippetFinder())
 
     expect(drawPile.state.silentSongs).toEqual([])
   })
@@ -806,61 +782,60 @@ describe('Silent Songs', () => {
 
 describe('Next Song prefetch', () => {
   it('looks up the next Snippet as soon as the Draw pile is built, one Song ahead', async () => {
-    const transport = new FakeTransport()
-    respondFound(transport, 'A')
-    respondFound(transport, 'B')
-    setupInOrder(transport)
+    const snippetFinder = new FakeSnippetFinder()
+    snippetFinder.found('Song A', snippetOf('A'))
+    snippetFinder.found('Song B', snippetOf('B'))
+    setupInOrder(snippetFinder)
 
     await settle()
 
-    expect(transport.requests).toEqual([itunesSearch('A')])
+    expect(snippetFinder.lookedUpTitles).toEqual(['Song A'])
   })
 
   it('skips Silent Songs while preparing the next Song', async () => {
-    const transport = new FakeTransport()
-    respondSilent(transport, 'A')
-    respondFound(transport, 'B')
-    respondFound(transport, 'C')
-    const { drawPile } = setupInOrder(transport)
+    const snippetFinder = new FakeSnippetFinder()
+    snippetFinder.missing('Song A')
+    snippetFinder.found('Song B', snippetOf('B'))
+    snippetFinder.found('Song C', snippetOf('C'))
+    const { drawPile } = setupInOrder(snippetFinder)
 
     await settle()
 
-    expect(transport.requests).toEqual([itunesSearch('A'), deezerSearch('A'), itunesSearch('B')])
+    expect(snippetFinder.lookedUpTitles).toEqual(['Song A', 'Song B'])
     expect(drawPile.state.silentSongs).toEqual([{ artist: 'Artist A', title: 'Song A', year: 1961 }])
   })
 
   it('looks up the next Snippet once a Song is drawn, one Song ahead', async () => {
-    const transport = new FakeTransport()
-    respondFound(transport, 'A')
-    respondFound(transport, 'B')
-    respondFound(transport, 'C')
-    const { drawPile } = setupInOrder(transport)
+    const snippetFinder = new FakeSnippetFinder()
+    snippetFinder.found('Song A', snippetOf('A'))
+    snippetFinder.found('Song B', snippetOf('B'))
+    snippetFinder.found('Song C', snippetOf('C'))
+    const { drawPile } = setupInOrder(snippetFinder)
     await drawTitle(drawPile)
 
     await settle()
 
-    expect(transport.requests).toEqual([itunesSearch('A'), itunesSearch('B')])
+    expect(snippetFinder.lookedUpTitles).toEqual(['Song A', 'Song B'])
   })
 
   it('takes the prepared Snippet without looking it up again', async () => {
-    const transport = new FakeTransport()
-    respondFound(transport, 'A')
-    const { drawPile } = setupInOrder(transport)
+    const snippetFinder = new FakeSnippetFinder()
+    snippetFinder.found('Song A', snippetOf('A'))
+    const { drawPile } = setupInOrder(snippetFinder)
     await settle()
 
     const next = await drawPile.takeNext()
 
     expect(next).toMatchObject({ kind: 'song', snippetUrl: snippetOf('A') })
-    expect(transport.requests).toEqual([itunesSearch('A')])
+    expect(snippetFinder.lookedUpTitles).toEqual(['Song A'])
   })
 
   it('looks the Snippet up again when the prepared one found no connection', async () => {
-    const transport = new FakeTransport()
-    transport.fail(itunesSearch('A'))
-    transport.fail(deezerSearch('A'))
-    const { drawPile } = setupInOrder(transport)
+    const snippetFinder = new FakeSnippetFinder()
+    snippetFinder.unreachable('Song A')
+    const { drawPile } = setupInOrder(snippetFinder)
     await settle()
-    respondFound(transport, 'A')
+    snippetFinder.found('Song A', snippetOf('A'))
 
     const next = await drawPile.takeNext()
 

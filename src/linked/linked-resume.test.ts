@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createBoard } from '../board/board'
-import { FakeClock, FakeTransport, InMemoryStorage, fixedRandom, singleIncludedDeck, startPhoneGame } from '../game/fakes'
+import { FakeClock, FakeSnippetFinder, InMemoryStorage, fixedRandom, singleIncludedDeck, startPhoneGame } from '../game/fakes'
 import { InMemoryLinkedGameDatabase } from './in-memory-linked-game-store'
 import { hostLinkedGame, joinLinkedGame, type JoinResult, type LinkedGuest, type LinkedPlayer } from './linked-game'
 import { forgetLinkedSession, rememberLinkedSession, resumeLinkedGame } from './linked-resume'
@@ -59,7 +59,7 @@ describe('Resuming a Linked Game after a reload', () => {
     const game = startPhoneGame(
       {
         includedDecks: singleIncludedDeck(SONG_DECK_CSV),
-        transport: new FakeTransport(),
+        snippetFinder: new FakeSnippetFinder(),
         storage: new InMemoryStorage(),
         random: fixedRandom(0),
         clock: new FakeClock(),
