@@ -36,7 +36,7 @@
     if (!marking.awaitingGuess) return 'No entregaste respuesta en este turno'
     if (!marking.hasFreeSquare) return 'No te quedan casillas de este color'
     if (marking.fromPreviousTurn) return 'Aún puedes marcar el turno anterior'
-    return undefined
+    return 'Si la mesa la acepta, marca este color'
   })
 
   function enlarge() {
@@ -57,7 +57,9 @@
       {#if notice}
         <p class="notice" role="status">{notice}</p>
       {/if}
-      <Board {squares} {bingoLines} {marking} />
+      <div class="turn-board-grid">
+        <Board {squares} {bingoLines} {marking} />
+      </div>
     </section>
   {:else}
     <button class="preview" type="button" aria-label="Ver mi cartón" onclick={enlarge}>
@@ -82,8 +84,13 @@
 <style>
   .turn-board {
     display: grid;
-    gap: 12px;
+    gap: 8px;
+    justify-items: center;
     width: min(100%, 420px);
+  }
+
+  .turn-board-grid {
+    width: min(100%, 300px, calc(100dvh - 410px));
   }
 
   .preview {

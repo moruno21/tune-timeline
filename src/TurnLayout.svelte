@@ -13,7 +13,7 @@
 <style>
   .turn-layout {
     display: grid;
-    gap: 16px;
+    gap: 10px;
     justify-items: center;
     align-content: start;
     width: min(100%, 420px);

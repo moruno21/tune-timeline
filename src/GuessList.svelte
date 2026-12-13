@@ -1,43 +1,39 @@
 <script lang="ts">
+  import { summarizeHandedIn } from './guess-summary'
   import type { PlayerGuess } from './linked/linked-game'
 
   let { guesses, revealed }: { guesses: PlayerGuess[]; revealed: boolean } = $props()
 </script>
 
-<section class="guesses" class:revealed aria-label="Respuestas">
-  <ul>
-    {#each guesses as guess, index (index)}
-      <li>
-        <span class="name">{guess.name}</span>
-        {#if revealed}
-          <span class="answer">
-            <span class="text" class:missing={!guess.handedIn}>{guess.text ?? (guess.handedIn ? '…' : 'Sin respuesta')}</span>
-            {#if guess.marked}
-              <span class="tick" aria-label="Ha marcado">✓</span>
-            {/if}
-          </span>
-        {:else}
-          <span class="state" class:handed-in={guess.handedIn}>{guess.handedIn ? 'Entregada' : 'Pensando…'}</span>
-        {/if}
-      </li>
-    {/each}
-  </ul>
-</section>
+{#if revealed}
+  <section class="guesses" aria-label="Respuestas">
+    <ul>
+      {#each guesses as guess, index (index)}
+        <li>
+          <span class="name">{guess.name}</span>
+          <span class="text" class:missing={!guess.handedIn}>{guess.text ?? (guess.handedIn ? '…' : 'Sin respuesta')}</span>
+          {#if guess.marked}
+            <span class="tick" aria-label="Ha marcado">✓</span>
+          {/if}
+        </li>
+      {/each}
+    </ul>
+  </section>
+{:else}
+  <p class="handed-in" role="status">{summarizeHandedIn(guesses)}</p>
+{/if}
 
 <style>
   .guesses {
     width: 100%;
-    text-align: left;
-  }
-
-  .revealed {
-    max-height: 50dvh;
+    max-height: 30dvh;
     overflow-y: auto;
+    text-align: left;
   }
 
   ul {
     display: grid;
-    gap: 8px;
+    gap: 4px;
     margin: 0;
     padding: 0;
     list-style: none;
@@ -45,59 +41,47 @@
 
   li {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
+    align-items: baseline;
     gap: 8px;
-    padding: 12px 16px;
+    padding: 6px 12px;
     border-radius: var(--radius-button);
     background: var(--surface);
     color: var(--ink);
-    overflow-wrap: anywhere;
-  }
-
-  .revealed li {
-    display: grid;
-    justify-content: stretch;
-    gap: 2px;
   }
 
   .name {
-    font-size: 0.9rem;
+    flex: none;
+    max-width: 40%;
+    overflow: hidden;
+    font-size: 0.85rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     opacity: 0.7;
   }
 
   .text {
-    font-family: var(--font-display);
-    font-size: 2rem;
-    line-height: 1.1;
+    flex: 1;
+    min-width: 0;
+    font-weight: 800;
+    overflow-wrap: anywhere;
   }
 
-  .answer {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 8px;
+  .text.missing {
+    font-weight: 400;
+    opacity: 0.5;
   }
 
   .tick {
     flex: none;
-    font-size: 1.6rem;
     font-weight: 800;
   }
 
-  .text.missing {
-    opacity: 0.5;
-  }
-
-  .state {
+  .handed-in {
+    margin: 0;
     font-size: 0.8rem;
     font-weight: 800;
     letter-spacing: 0.04em;
     text-transform: uppercase;
-    opacity: 0.6;
-  }
-
-  .state.handed-in {
-    opacity: 1;
+    color: var(--text-muted);
   }
 </style>
