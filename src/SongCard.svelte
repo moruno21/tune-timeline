@@ -40,7 +40,8 @@
 <style>
   .flipper {
     position: relative;
-    width: min(84vw, 340px);
+    flex: none;
+    width: 150px;
     aspect-ratio: 3 / 4;
     transform-style: preserve-3d;
     animation: flip-in 0.9s cubic-bezier(0.34, 1.45, 0.64, 1) both;
@@ -50,7 +51,7 @@
   .front {
     position: absolute;
     inset: 0;
-    border-radius: 24px;
+    border-radius: 14px;
     backface-visibility: hidden;
     -webkit-backface-visibility: hidden;
     box-sizing: border-box;
@@ -62,18 +63,18 @@
     transform: rotateY(180deg);
     background: var(--surface);
     color: var(--background);
-    font-size: 5rem;
+    font-size: 3rem;
   }
 
   .front {
     display: grid;
     grid-template-rows: 1fr auto 1fr;
     align-items: center;
-    padding: 24px 20px;
+    padding: 12px 10px;
     text-align: center;
     color: var(--card-ink);
     background: var(--card-colour);
-    box-shadow: 0 8px 0 rgb(18 8 46 / 0.35);
+    box-shadow: 0 6px 0 rgb(18 8 46 / 0.35);
   }
 
   p {
@@ -83,20 +84,20 @@
 
   .artist {
     align-self: start;
-    font-size: 1.6rem;
+    font-size: 0.95rem;
     font-weight: 800;
   }
 
   .year {
     font-family: var(--font-display);
-    font-size: clamp(4.5rem, 26vw, 7rem);
+    font-size: 3.2rem;
     font-weight: 400;
     line-height: 1;
   }
 
   .title {
     align-self: end;
-    font-size: 1.5rem;
+    font-size: 0.9rem;
     font-weight: 700;
     font-style: italic;
   }

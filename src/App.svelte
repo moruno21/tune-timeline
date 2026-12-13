@@ -14,8 +14,6 @@
   import { CATEGORIES_BY_DIFFICULTY, categoryColour, type Difficulty } from './game/categories'
   import { createGame, type Turn } from './game/game'
   import { INCLUDED_DECKS } from './game/included-decks'
-  import Equalizer from './Equalizer.svelte'
-  import SnippetControls from './SnippetControls.svelte'
   import GuessField, { type GuessActions } from './GuessField.svelte'
   import GuessList from './GuessList.svelte'
   import HomeScreen from './HomeScreen.svelte'
@@ -35,11 +33,11 @@
   import type { LinkedTurn } from './linked/linked-turn'
   import PlayerList from './PlayerList.svelte'
   import { hideSongFromSystem } from './no-spoilers'
-  import Roulette from './Roulette.svelte'
   import SettingsScreen from './SettingsScreen.svelte'
   import ShowJoinCode from './ShowJoinCode.svelte'
-  import SongCard from './SongCard.svelte'
   import TurnBoard, { type TurnBoardMarking } from './TurnBoard.svelte'
+  import TurnLayout from './TurnLayout.svelte'
+  import type { TurnStageView } from './TurnStage.svelte'
 
   const SILENT_SOURCE = `${import.meta.env.BASE_URL}silent.wav`
 
@@ -304,6 +302,47 @@
 
   const hasTopBar = $derived(guest !== undefined || turn.phase !== 'idle' || (host !== undefined && !joinOpen))
 
+  const turnStage = $derived(localTurnStage(turn))
+  const guestStage = $derived(guestTurnStage(linkedTurn))
+
+  function localTurnStage(current: Turn): TurnStageView | undefined {
+    switch (current.phase) {
+      case 'spinning':
+        return { phase: 'roulette', categories: CATEGORIES_BY_DIFFICULTY[difficulty], category: current.category }
+      case 'countdown':
+        return { phase: 'countdown', category: current.category }
+      case 'playing':
+        return {
+          phase: 'snippet',
+          category: current.category,
+          playing: current.playback === 'running',
+          controls: {
+            playback: current.playback,
+            onreplay: () => game.replay(),
+            onpause: () => game.pause(),
+            onresume: () => game.resume(),
+          },
+        }
+      case 'revealed':
+        return { phase: 'card', category: current.category, card: current.card }
+      default:
+        return undefined
+    }
+  }
+
+  function guestTurnStage(current: LinkedTurn): TurnStageView | undefined {
+    switch (current.phase) {
+      case 'roulette':
+        return { phase: 'roulette', categories: CATEGORIES_BY_DIFFICULTY[current.difficulty], category: current.category }
+      case 'snippet':
+        return { phase: 'snippet', category: current.category, playing: true }
+      case 'reveal':
+        return { phase: 'card', category: current.category, card: current.card }
+      default:
+        return undefined
+    }
+  }
+
   function startTurn() {
     unlockAudio()
     void game.nextSong()
@@ -319,38 +358,28 @@
   />
 {/snippet}
 
+{#snippet turnBody(revealed: boolean, showsGuesses: boolean)}
+  <GuessField {guess} locked={guessLocked} marked={markedThisTurn} {...guessActions} />
+  {@render turnBoard()}
+  {#if showsGuesses}
+    <GuessList guesses={playerGuesses} {revealed} />
+  {/if}
+{/snippet}
+
 <main class:with-top-bar={hasTopBar}>
   {#if guest !== undefined}
-    <section class="guest">
-      <p class="pill">Partida {guest.joinCode}</p>
-      {#if linkedTurn.phase === 'roulette'}
-        <Roulette categories={CATEGORIES_BY_DIFFICULTY[linkedTurn.difficulty]} category={linkedTurn.category} />
-        <GuessField {guess} locked={guessLocked} marked={markedThisTurn} {...guessActions} />
-        {@render turnBoard()}
-        <GuessList guesses={playerGuesses} revealed={false} />
-      {:else if linkedTurn.phase === 'snippet'}
-        <p class="pill category" style:background="var(--sector-{categoryColour(linkedTurn.category.id)})">
-          {linkedTurn.category.label}
-        </p>
-        <Equalizer active />
-        <p class="status">Sonando en el móvil del anfitrión</p>
-        <GuessField {guess} locked={guessLocked} marked={markedThisTurn} {...guessActions} />
-        {@render turnBoard()}
-        <GuessList guesses={playerGuesses} revealed={false} />
-      {:else if linkedTurn.phase === 'reveal'}
-        <p class="pill category" style:background="var(--sector-{categoryColour(linkedTurn.category.id)})">
-          {linkedTurn.category.label}
-        </p>
-        <SongCard card={linkedTurn.card} />
-        <GuessField {guess} locked={guessLocked} marked={markedThisTurn} {...guessActions} />
-        {@render turnBoard()}
-        <GuessList guesses={playerGuesses} revealed />
-      {:else}
+    {#if guestStage !== undefined}
+      <TurnLayout stage={guestStage}>
+        {@render turnBody(linkedTurn.phase === 'reveal', true)}
+      </TurnLayout>
+    {:else}
+      <section class="guest">
+        <p class="pill">Partida {guest.joinCode}</p>
         <p class="status">Esperando al anfitrión…</p>
         <PlayerList players={linkedPlayers} />
         {@render turnBoard()}
-      {/if}
-    </section>
+      </section>
+    {/if}
   {:else if joinOpen}
     <JoinScreen
       initialJoinCode={sharedJoinCode ?? ''}
@@ -407,56 +436,17 @@
         <button class="button primary" onclick={startTurn}>Reintentar</button>
       </div>
     </section>
-  {:else if turn.phase === 'spinning'}
-    <section class="spinning">
-      <Roulette categories={CATEGORIES_BY_DIFFICULTY[difficulty]} category={turn.category} />
-      <GuessField {guess} locked={guessLocked} marked={markedThisTurn} {...guessActions} />
-      {@render turnBoard()}
-      {#if host !== undefined}
-        <GuessList guesses={playerGuesses} revealed={false} />
+  {:else if turnStage !== undefined}
+    <TurnLayout stage={turnStage}>
+      {@render turnBody(turn.phase === 'revealed', host !== undefined)}
+      {#if turn.phase === 'playing'}
+        <div class="controls">
+          <button class="button primary" onclick={() => game.reveal()}>Ver carta</button>
+        </div>
+      {:else if turn.phase === 'revealed'}
+        <button class="button primary next" onclick={startTurn}>Siguiente canción</button>
       {/if}
-    </section>
-  {:else if turn.phase === 'countdown'}
-    <section class="countdown">
-      <p class="pill category" style:background="var(--sector-{categoryColour(turn.category.id)})">{turn.category.label}</p>
-      <p class="status">Prepárate…</p>
-      <GuessField {guess} locked={guessLocked} marked={markedThisTurn} {...guessActions} />
-      {@render turnBoard()}
-      {#if host !== undefined}
-        <GuessList guesses={playerGuesses} revealed={false} />
-      {/if}
-    </section>
-  {:else if turn.phase === 'playing'}
-    <section class="playing">
-      <p class="pill category" style:background="var(--sector-{categoryColour(turn.category.id)})">{turn.category.label}</p>
-      <Equalizer active={turn.playback === 'running'} />
-      <SnippetControls
-        playback={turn.playback}
-        onreplay={() => game.replay()}
-        onpause={() => game.pause()}
-        onresume={() => game.resume()}
-      />
-      <p class="status">{turn.playback === 'ended' ? 'Fin del fragmento' : turn.playback === 'paused' ? 'En pausa' : 'Sonando'}</p>
-      <div class="controls">
-        <button class="button primary" onclick={() => game.reveal()}>Ver carta</button>
-      </div>
-      <GuessField {guess} locked={guessLocked} marked={markedThisTurn} {...guessActions} />
-      {@render turnBoard()}
-      {#if host !== undefined}
-        <GuessList guesses={playerGuesses} revealed={false} />
-      {/if}
-    </section>
-  {:else}
-    <section class="card">
-      <p class="pill category" style:background="var(--sector-{categoryColour(turn.category.id)})">{turn.category.label}</p>
-      <SongCard card={turn.card} />
-      <GuessField {guess} locked={guessLocked} marked={markedThisTurn} {...guessActions} />
-      {@render turnBoard()}
-      {#if host !== undefined}
-        <GuessList guesses={playerGuesses} revealed />
-      {/if}
-      <button class="button primary next" onclick={startTurn}>Siguiente canción</button>
-    </section>
+    </TurnLayout>
   {/if}
   {#if !linkedConnected && (guest !== undefined || host !== undefined)}
     <p class="notice connection" role="status">Sin conexión. Reconectando…</p>
