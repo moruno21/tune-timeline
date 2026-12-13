@@ -20,7 +20,6 @@
   import JoinScreen from './JoinScreen.svelte'
   import LeaveGame from './LeaveGame.svelte'
   import { joinCodeFromUrl } from './linked/linked-game'
-  import { resumeLinkedGame } from './linked/linked-resume'
   import PlayerList from './PlayerList.svelte'
   import { startsNewTurn } from './new-turn'
   import { hideSongFromSystem } from './no-spoilers'
@@ -64,9 +63,9 @@
   onDestroy(
     phone.subscribe((next) => {
       phoneState = next
-      if (next.kind !== 'home') joinOpen = false
+      if (next.kind === 'lobby' || next.kind === 'playing') joinOpen = false
       if (next.kind === 'playing') showTurn(next.turn)
-      if (next.kind === 'home') stopShowingTurn()
+      if (next.kind === 'home' || next.kind === 'resuming') stopShowingTurn()
     }),
   )
   onDestroy(
@@ -80,13 +79,6 @@
     }),
   )
   onDestroy(onNewBingo(board, () => bingoCelebrations++))
-
-  void resumeLinkedGame({ storage: localStorageStorage, connect: connectLinkedGameStore })
-    .then((resumed) => {
-      if (resumed?.role === 'host') phone.resumeHosting(resumed.session, resumed.started)
-      if (resumed?.role === 'guest') phone.resumeFollowing(resumed.session)
-    })
-    .catch(() => {})
 
   function takeJoinCodeFromUrl(): string | undefined {
     const joinCode = joinCodeFromUrl(location.href)
@@ -180,7 +172,7 @@
   const guestPlaying = $derived(phoneState.kind === 'playing' && phoneState.role === 'guest' ? phoneState : undefined)
   const linkedPlaying = $derived(phoneState.kind === 'playing' && phoneState.role !== 'alone' ? phoneState : undefined)
   const turn = $derived(phoneState.kind === 'playing' ? phoneState.turn : undefined)
-  const inGame = $derived(phoneState.kind !== 'home')
+  const inGame = $derived(phoneState.kind === 'lobby' || phoneState.kind === 'playing')
   const playingTurn = $derived(turn !== undefined && turn.stage !== 'waiting')
   const hasTopBar = $derived(guestPlaying !== undefined || playingTurn || (hosted !== undefined && !joinOpen))
   const hasBackLink = $derived(!joinOpen && !inGame && (settingsOpen || boardOpen))

@@ -13,7 +13,7 @@ import {
   type PlayerGuess,
 } from '../linked/linked-game'
 import type { LinkedGameStore } from '../linked/linked-game-store'
-import { forgetLinkedSession, rememberLinkedSession } from '../linked/linked-resume'
+import { forgetLinkedSession, rememberLinkedSession, resumeLinkedGame } from '../linked/linked-resume'
 import { markTurnOnBoard, phoneTurnOfGame, phoneTurnOfLinked, type PhoneTurn } from './phone-turn'
 
 export type PhoneDependencies = DrawPileDependencies &
@@ -31,6 +31,7 @@ export type PhoneTurnMarking = {
 }
 
 export type PhoneState =
+  | { kind: 'resuming' }
   | { kind: 'home'; starting: boolean; hostingFailed: boolean }
   | { kind: 'lobby'; joinCode: string; players: LinkedPlayer[]; settings: GameSettings; connected: boolean }
   | { kind: 'playing'; role: 'alone'; turn: PhoneTurn; turnMarking: PhoneTurnMarking | undefined }
@@ -67,6 +68,7 @@ type Following = {
   stop: () => void
 }
 
+const RESUMING: PhoneState = { kind: 'resuming' }
 const HOME: PhoneState = { kind: 'home', starting: false, hostingFailed: false }
 const WAITING: PhoneTurn = { stage: 'waiting' }
 
@@ -90,7 +92,7 @@ export class Phone {
   readonly drawPile: DrawPile
   readonly preferences: Preferences
   readonly board: Board
-  private current: PhoneState = HOME
+  private current: PhoneState = RESUMING
   private readonly listeners = new Set<(state: PhoneState) => void>()
   private game: Game | undefined
   private turn: PhoneTurn = WAITING
@@ -104,6 +106,7 @@ export class Phone {
     this.preferences = createPreferences(dependencies)
     this.board = createBoard(dependencies)
     this.board.subscribe(() => this.boardChanged())
+    void this.resumeRemembered()
   }
 
   get state(): PhoneState {
@@ -133,19 +136,10 @@ export class Phone {
     else this.host(host, settings, false)
   }
 
-  resumeHosting(host: LinkedHost, started: boolean): void {
-    if (this.current.kind !== 'home' || this.current.starting) return
-    this.host(host, { ...snapshotSettings(this.preferences, this.drawPile), linked: true }, started)
-  }
-
   async join(joinCode: string, name: string): Promise<JoinResult> {
     const result = await joinLinkedGame({ store: await this.dependencies.connect(), board: this.board, joinCode, name })
     if (result.outcome === 'joined' && !this.follow(result.guest)) void result.guest.leave().catch(() => {})
     return result
-  }
-
-  resumeFollowing(guest: LinkedGuest): void {
-    this.follow(guest)
   }
 
   nameHost(name: string): void {
@@ -196,8 +190,21 @@ export class Phone {
     this.game?.snippetEnded()
   }
 
+  private async resumeRemembered(): Promise<void> {
+    const { storage, connect } = this.dependencies
+    const resumed = await resumeLinkedGame({ storage, connect }).catch(() => undefined)
+    if (this.current.kind !== 'resuming') {
+      void resumed?.session.leave().catch(() => {})
+      return
+    }
+    if (resumed?.role === 'host')
+      this.host(resumed.session, { ...snapshotSettings(this.preferences, this.drawPile), linked: true }, resumed.started)
+    if (resumed?.role === 'guest') this.follow(resumed.session)
+    if (this.current.kind === 'resuming') this.update(HOME)
+  }
+
   private returnHome(): void {
-    if (this.current.kind === 'home') return
+    if (this.current.kind === 'home' || this.current.kind === 'resuming') return
     const { game, stopFollowingGame, hosting, following } = this
     this.game = undefined
     this.stopFollowingGame = undefined
@@ -219,7 +226,8 @@ export class Phone {
   }
 
   private follow(guest: LinkedGuest): boolean {
-    if (this.current.kind !== 'home' || this.current.starting) return false
+    const { kind } = this.current
+    if (kind !== 'resuming' && (kind !== 'home' || this.current.starting)) return false
     rememberLinkedSession(this.dependencies.storage, guest)
     const following: Following = {
       guest,
