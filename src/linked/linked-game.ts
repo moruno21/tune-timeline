@@ -1,5 +1,4 @@
-import type { Board, TurnMarking } from '../board/board'
-import { categoryColour } from '../game/categories'
+import type { Board } from '../board/board'
 import type { RandomSource } from '../game/dependencies'
 import type { Game } from '../game/game'
 import type { GameSettings } from '../game/game-settings'
@@ -240,18 +239,6 @@ export class LinkedGuest extends LinkedPlayerSession {
 
   subscribeTurn(listener: (turn: LinkedTurn) => void): () => void {
     return this.store.subscribe(turnPath(this.joinCode), (stored) => listener(linkedTurnOf(stored)))
-  }
-
-  followTurnMarking(board: Board, listener: (marking: TurnMarking | undefined) => void = () => {}): () => void {
-    const stopFollowing = this.subscribeTurn((turn) => {
-      if (turn.phase === 'reveal') board.openTurnMarking(categoryColour(turn.category.id))
-      else if (turn.phase !== 'waiting') board.startTurn()
-      listener(board.turnMarking)
-    })
-    return () => {
-      stopFollowing()
-      board.turnMarking?.close()
-    }
   }
 }
 

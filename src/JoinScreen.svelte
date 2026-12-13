@@ -1,19 +1,17 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import BackLink from './BackLink.svelte'
-  import type { JoinResult, LinkedGuest } from './linked/linked-game'
+  import type { JoinResult } from './linked/linked-game'
 
   let {
     initialJoinCode,
     join,
     oncreateboard,
-    onjoined,
     onclose,
   }: {
     initialJoinCode: string
     join: (joinCode: string, name: string) => Promise<JoinResult>
     oncreateboard: () => void
-    onjoined: (guest: LinkedGuest) => void
     onclose: () => void
   } = $props()
 
@@ -33,7 +31,6 @@
       const result = await join(joinCode, name)
       needsBoard = result.outcome === 'needs-board'
       if (result.outcome === 'unknown-join-code') error = 'No hay ninguna partida con ese código. Revísalo.'
-      if (result.outcome === 'joined') onjoined(result.guest)
     } catch {
       error = 'No se pudo conectar. Inténtalo de nuevo.'
     } finally {

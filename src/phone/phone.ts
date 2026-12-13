@@ -3,10 +3,18 @@ import { createDrawPile, type DrawPile, type DrawPileDependencies } from '../gam
 import { startGame, type Game, type GameDependencies } from '../game/game'
 import { snapshotSettings, type GameSettings } from '../game/game-settings'
 import { createPreferences, type Preferences } from '../game/preferences'
-import { hostIfLinked, type LinkedHost, type LinkedPlayer, type PlayerGuess } from '../linked/linked-game'
+import {
+  hostIfLinked,
+  joinLinkedGame,
+  type JoinResult,
+  type LinkedGuest,
+  type LinkedHost,
+  type LinkedPlayer,
+  type PlayerGuess,
+} from '../linked/linked-game'
 import type { LinkedGameStore } from '../linked/linked-game-store'
 import { forgetLinkedSession, rememberLinkedSession } from '../linked/linked-resume'
-import { markTurnOnBoard, phoneTurnOfGame, type PhoneTurn } from './phone-turn'
+import { markTurnOnBoard, phoneTurnOfGame, phoneTurnOfLinked, type PhoneTurn } from './phone-turn'
 
 export type PhoneDependencies = DrawPileDependencies &
   GameDependencies & {
@@ -28,7 +36,7 @@ export type PhoneState =
   | { kind: 'playing'; role: 'alone'; turn: PhoneTurn; turnMarking: PhoneTurnMarking | undefined }
   | {
       kind: 'playing'
-      role: 'host'
+      role: 'host' | 'guest'
       joinCode: string
       turn: PhoneTurn
       players: LinkedPlayer[]
@@ -48,6 +56,15 @@ type Hosting = {
   connected: boolean
   stopFollowingPlayers: () => void
   stopMirroring: (() => void) | undefined
+}
+
+type Following = {
+  guest: LinkedGuest
+  players: LinkedPlayer[]
+  guesses: PlayerGuess[]
+  bingoCaller: string | undefined
+  connected: boolean
+  stop: () => void
 }
 
 const HOME: PhoneState = { kind: 'home', starting: false, hostingFailed: false }
@@ -78,6 +95,7 @@ export class Phone {
   private game: Game | undefined
   private turn: PhoneTurn = WAITING
   private hosting: Hosting | undefined
+  private following: Following | undefined
   private stopFollowingGame: (() => void) | undefined
   private markingTurn = false
 
@@ -120,6 +138,49 @@ export class Phone {
     this.host(host, { ...snapshotSettings(this.preferences, this.drawPile), linked: true }, started)
   }
 
+  async join(joinCode: string, name: string): Promise<JoinResult> {
+    const result = await joinLinkedGame({ store: await this.dependencies.connect(), board: this.board, joinCode, name })
+    if (result.outcome === 'joined') this.resumeFollowing(result.guest)
+    return result
+  }
+
+  resumeFollowing(guest: LinkedGuest): void {
+    if (this.current.kind !== 'home' || this.current.starting) {
+      void guest.leave().catch(() => {})
+      return
+    }
+    rememberLinkedSession(this.dependencies.storage, guest)
+    const following: Following = {
+      guest,
+      players: [],
+      guesses: [],
+      bingoCaller: undefined,
+      connected: true,
+      stop: () => {},
+    }
+    this.following = following
+    const followed = (change: Partial<Following>) => {
+      Object.assign(following, change)
+      if (this.following === following) this.publish()
+    }
+    const stops = [
+      guest.subscribePlayers((players) => followed({ players })),
+      guest.subscribeBingo((bingoCaller) => followed({ bingoCaller })),
+      guest.subscribeConnection((connected) => followed({ connected })),
+      guest.callBingos(this.board),
+      guest.subscribeGuesses((guesses) => followed({ guesses })),
+      guest.shareGuess(this.board),
+      guest.subscribeTurn((turn) => {
+        if (this.following === following) this.showTurn(phoneTurnOfLinked(turn))
+      }),
+      guest.onEnded(() => {
+        if (this.following === following) this.returnHome()
+      }),
+    ]
+    following.stop = () => stops.forEach((stop) => stop())
+    this.publish()
+  }
+
   nameHost(name: string): void {
     void this.hosting?.host.setName(name).catch(() => {})
   }
@@ -135,22 +196,9 @@ export class Phone {
   }
 
   leave(): void {
-    if (this.current.kind === 'home') return
-    const { game, stopFollowingGame, hosting } = this
-    this.game = undefined
-    this.stopFollowingGame = undefined
-    this.hosting = undefined
-    this.turn = WAITING
-    this.update(HOME)
-    this.board.turnMarking?.close()
-    game?.leave()
-    stopFollowingGame?.()
-    if (hosting !== undefined) {
-      hosting.stopMirroring?.()
-      forgetLinkedSession(this.dependencies.storage)
-      hosting.stopFollowingPlayers()
-      void hosting.host.leave().catch(() => {})
-    }
+    const { following } = this
+    this.returnHome()
+    void following?.guest.leave().catch(() => {})
   }
 
   async nextSong(): Promise<void> {
@@ -179,6 +227,30 @@ export class Phone {
 
   snippetEnded(): void {
     this.game?.snippetEnded()
+  }
+
+  private returnHome(): void {
+    if (this.current.kind === 'home') return
+    const { game, stopFollowingGame, hosting, following } = this
+    this.game = undefined
+    this.stopFollowingGame = undefined
+    this.hosting = undefined
+    this.following = undefined
+    this.turn = WAITING
+    this.update(HOME)
+    this.board.turnMarking?.close()
+    game?.leave()
+    stopFollowingGame?.()
+    if (hosting !== undefined) {
+      hosting.stopMirroring?.()
+      forgetLinkedSession(this.dependencies.storage)
+      hosting.stopFollowingPlayers()
+      void hosting.host.leave().catch(() => {})
+    }
+    if (following !== undefined) {
+      following.stop()
+      forgetLinkedSession(this.dependencies.storage)
+    }
   }
 
   private playAlone(settings: GameSettings): void {
@@ -224,17 +296,19 @@ export class Phone {
     const game = startGame(settings, this.drawPile, this.dependencies)
     if (game === undefined) return false
     this.game = game
-    this.stopFollowingGame = game.subscribe((next) => {
-      this.turn = phoneTurnOfGame(next, settings.difficulty)
-      this.markingTurn = true
-      try {
-        markTurnOnBoard(this.board, this.turn)
-      } finally {
-        this.markingTurn = false
-      }
-      this.publish()
-    })
+    this.stopFollowingGame = game.subscribe((next) => this.showTurn(phoneTurnOfGame(next, settings.difficulty)))
     return true
+  }
+
+  private showTurn(turn: PhoneTurn): void {
+    this.turn = turn
+    this.markingTurn = true
+    try {
+      markTurnOnBoard(this.board, turn)
+    } finally {
+      this.markingTurn = false
+    }
+    this.publish()
   }
 
   private boardChanged(): void {
@@ -243,8 +317,23 @@ export class Phone {
   }
 
   private publish(): void {
-    const { hosting, turn } = this
+    const { hosting, following, turn } = this
     const turnMarking = turnMarkingOf(this.board)
+    if (following !== undefined) {
+      const { guest, players, guesses, bingoCaller, connected } = following
+      this.update({
+        kind: 'playing',
+        role: 'guest',
+        joinCode: guest.joinCode,
+        turn,
+        players,
+        guesses,
+        bingoCaller,
+        connected,
+        turnMarking,
+      })
+      return
+    }
     if (hosting === undefined) {
       if (this.game !== undefined) this.update({ kind: 'playing', role: 'alone', turn, turnMarking })
       return

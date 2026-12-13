@@ -11,23 +11,12 @@ describe('startsNewTurn', () => {
 
   it.each([
     ['roulette', 'countdown'],
+    ['roulette', 'snippet'],
     ['countdown', 'snippet'],
     ['snippet', 'snippet'],
     ['snippet', 'card'],
     ['roulette', 'roulette'],
   ] as const)('does not start a new Turn when a Phone Turn goes from %s to %s', (previous, next) => {
-    expect(startsNewTurn(previous, next)).toBe(false)
-  })
-
-  it.each(['reveal', 'waiting'] as const)('starts a new Turn when a Linked Turn enters roulette from %s', (previous) => {
-    expect(startsNewTurn(previous, 'roulette')).toBe(true)
-  })
-
-  it.each([
-    ['roulette', 'snippet'],
-    ['snippet', 'reveal'],
-    ['roulette', 'roulette'],
-  ] as const)('does not start a new Turn when a Linked Turn goes from %s to %s', (previous, next) => {
     expect(startsNewTurn(previous, next)).toBe(false)
   })
 })
