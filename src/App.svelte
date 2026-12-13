@@ -306,6 +306,9 @@
   }
 
   const hasTopBar = $derived(guest !== undefined || turn.phase !== 'idle' || (host !== undefined && !joinOpen))
+  const hasBackLink = $derived(
+    guest === undefined && !joinOpen && host === undefined && turn.phase === 'idle' && (settingsOpen || boardOpen),
+  )
 
   const turnStage = $derived(localTurnStage(turn))
   const guestStage = $derived(guestTurnStage(linkedTurn))
@@ -384,7 +387,7 @@
   {/if}
 {/snippet}
 
-<main class:with-top-bar={hasTopBar}>
+<main class:with-top-bar={hasTopBar || hasBackLink}>
   {#if guest !== undefined}
     {#if guestStage !== undefined}
       <TurnLayout stage={guestStage}>

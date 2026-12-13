@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte'
+  import BackLink from './BackLink.svelte'
   import BingoCelebration from './BingoCelebration.svelte'
   import Board from './Board.svelte'
   import type { Square } from './board/board'
@@ -30,10 +31,11 @@
   {/if}
 {/key}
 
+<BackLink onclick={onclose} />
+
 <section class="board-screen">
   <h2>Mi cartón</h2>
   <Board {squares} {bingoLines} {onremove} />
-  <button class="button primary close" onclick={onclose}>Listo</button>
   <NewBoard {...newBoard} />
 </section>
 
@@ -50,9 +52,5 @@
     margin: 0;
     font-size: 2.2rem;
     text-shadow: 0 4px 0 rgb(18 8 46 / 0.35);
-  }
-
-  .close {
-    width: 100%;
   }
 </style>
