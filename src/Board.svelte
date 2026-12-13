@@ -9,6 +9,7 @@
 
 <script lang="ts">
   import type { Square } from './board/board'
+  import { isRemovable, removeInspectedMark, tapSquare, type SquareTapResult, type SquareTapState } from './square-tap'
 
   let {
     squares,
@@ -28,25 +29,19 @@
   let inspectedIndex = $state<number | undefined>()
   const inspected = $derived(inspectedIndex === undefined ? undefined : squares[inspectedIndex])
 
-  function tap(index: number) {
-    if (squares[index]?.marked) {
-      inspectedIndex = index === inspectedIndex ? undefined : index
-      return
-    }
-    inspectedIndex = undefined
-    if (markable.has(index)) marking?.onmark(index)
-  }
+  const tapState = $derived<SquareTapState>({
+    squares,
+    inspectedIndex,
+    markable,
+    markedIndex: marking?.markedIndex,
+    removalAllowed: onremove !== undefined,
+  })
 
-  function removable(index: number) {
-    return index === marking?.markedIndex || onremove !== undefined
-  }
-
-  function removeInspectedMark() {
-    const index = inspectedIndex
-    if (index === undefined) return
-    inspectedIndex = undefined
-    if (index === marking?.markedIndex) marking.onundo()
-    else onremove?.(index)
+  function apply({ inspectedIndex: next, action }: SquareTapResult) {
+    inspectedIndex = next
+    if (action.kind === 'mark') marking?.onmark(action.index)
+    else if (action.kind === 'undo') marking?.onundo()
+    else if (action.kind === 'remove') onremove?.(action.index)
   }
 
   function label(index: number) {
@@ -69,7 +64,7 @@
           style:background="var(--sector-{square.colour})"
           aria-label={label(index)}
           aria-pressed={square.marked}
-          onclick={() => tap(index)}
+          onclick={() => apply(tapSquare(tapState, index))}
         ></button>
       </li>
     {/each}
@@ -83,8 +78,8 @@
         <p class="mark-guess-text">{inspected.guess}</p>
       {/if}
       <div class="mark-guess-actions">
-        {#if removable(inspectedIndex)}
-          <button class="button secondary" type="button" onclick={removeInspectedMark}>Quitar marca</button>
+        {#if isRemovable(tapState, inspectedIndex)}
+          <button class="button secondary" type="button" onclick={() => apply(removeInspectedMark(tapState))}>Quitar marca</button>
         {/if}
         <button class="button secondary" type="button" onclick={() => (inspectedIndex = undefined)}>Cerrar</button>
       </div>
