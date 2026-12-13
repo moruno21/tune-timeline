@@ -133,8 +133,11 @@ export class Phone {
     this.stopFollowingGame = game.subscribe((next) => {
       const turn = phoneTurnOfGame(next, settings.difficulty)
       this.markingTurn = true
-      markTurnOnBoard(this.board, turn)
-      this.markingTurn = false
+      try {
+        markTurnOnBoard(this.board, turn)
+      } finally {
+        this.markingTurn = false
+      }
       this.update({ kind: 'playing', role: 'alone', turn, turnMarking: turnMarkingOf(this.board) })
     })
   }
