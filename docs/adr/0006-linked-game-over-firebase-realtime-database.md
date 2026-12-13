@@ -10,3 +10,4 @@ A Linked Game lets Guests join the Host's Game with a Join code and follow its T
 - Linking is chosen before a Game starts and cannot change while it lasts. A Game that is not linked never touches Firebase and keeps every rule of ADRs 0003, 0004 and 0005, so play without a network still works.
 - When the Host leaves, the Linked Game ends for everyone and the Host deletes its data; a new Game also deletes Games older than 24 hours. `onDisconnect` is not used, since it would end a Game whenever the Host's screen locked.
 - The Firebase web config is committed to the repo; it is public by design and access is guarded by the security rules.
+- The `LinkedGameStore` port stays path-based, and the database schema (paths, stored shapes, parsers and encoders) lives in one internal file, `linked-game-database.ts`, that a test checks against `database.rules.json`.
