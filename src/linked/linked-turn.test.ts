@@ -1,15 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { createBoard } from '../board/board'
 import type { Difficulty } from '../game/categories'
-import { FakeClock, FakeTransport, InMemoryStorage, fixedRandom, singleIncludedDeck, startPhoneGame } from '../game/fakes'
-import itunesBohemianRhapsody from '../game/fixtures/itunes-search-queen-bohemian-rhapsody.json'
+import { FakeClock, FakeSnippetFinder, InMemoryStorage, fixedRandom, singleIncludedDeck, startPhoneGame } from '../game/fakes'
 import type { Game } from '../game/game'
 import { InMemoryLinkedGameDatabase } from './in-memory-linked-game-store'
 import { hostLinkedGame, joinLinkedGame, type JoinResult, type LinkedGuest } from './linked-game'
 import type { LinkedTurn } from './linked-turn'
 
-const BOHEMIAN_RHAPSODY_SEARCH =
-  'https://itunes.apple.com/search?term=Queen+Bohemian+Rhapsody&country=ES&entity=song&limit=10'
 
 const QUEEN_DECK_CSV = `type,url,top,center,bottom
 song,https://open.spotify.com/track/4u7EnebtmKWzUH433cf5Qv,Bohemian Rhapsody,1975,Queen`
@@ -25,11 +22,10 @@ function joinedGuest(result: JoinResult): LinkedGuest {
 
 async function linkedTable(guestCount = 1, difficulty: Difficulty = 'beginners') {
   const database = new InMemoryLinkedGameDatabase()
-  const transport = new FakeTransport()
-  transport.respond(BOHEMIAN_RHAPSODY_SEARCH, itunesBohemianRhapsody)
+  const snippetFinder = new FakeSnippetFinder().found('Bohemian Rhapsody', 'https://snippets.example/bohemian-rhapsody.m4a')
   const clock = new FakeClock()
   const game = startPhoneGame(
-    { includedDecks: singleIncludedDeck(QUEEN_DECK_CSV), transport, storage: new InMemoryStorage(), random: fixedRandom(0), clock },
+    { includedDecks: singleIncludedDeck(QUEEN_DECK_CSV), snippetFinder, storage: new InMemoryStorage(), random: fixedRandom(0), clock },
     { linked: true, difficulty },
   )
   const host = await hostLinkedGame({ store: database.connect(), random: fixedRandom(0), now: () => 0 })

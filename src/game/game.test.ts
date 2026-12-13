@@ -1,17 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { IncludedDeck } from './deck'
 import { createDrawPile, type DrawPile } from './draw-pile'
-import { FakeClock, FakeTransport, InMemoryStorage, fixedRandom, singleIncludedDeck } from './fakes'
-import itunesBohemianRhapsody from './fixtures/itunes-search-queen-bohemian-rhapsody.json'
+import { FakeClock, FakeSnippetFinder, InMemoryStorage, fixedRandom, singleIncludedDeck } from './fakes'
 import { startGame, type Game, type Turn } from './game'
 import { snapshotSettings } from './game-settings'
 import type { RandomSource } from './dependencies'
 import { createPreferences } from './preferences'
 
-const BOHEMIAN_RHAPSODY_SEARCH =
-  'https://itunes.apple.com/search?term=Queen+Bohemian+Rhapsody&country=ES&entity=song&limit=10'
-const BOHEMIAN_RHAPSODY_SNIPPET =
-  'https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/44/10/de/4410de9b-4b10-c763-baf8-c4911c032248/mzaf_3700911105004619705.plus.aac.p.m4a'
+const BOHEMIAN_RHAPSODY_SNIPPET = 'https://snippets.example/bohemian-rhapsody.m4a'
 
 const QUEEN_DECK_CSV = `type,url,top,center,bottom
 song,https://open.spotify.com/track/4u7EnebtmKWzUH433cf5Qv,Bohemian Rhapsody,1975,Queen
@@ -21,20 +17,18 @@ const BEFORE_2000 = { id: 'before-2000', label: '¿Antes del 2000?' }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 
-function queenTransport() {
-  const transport = new FakeTransport()
-  transport.respond(BOHEMIAN_RHAPSODY_SEARCH, itunesBohemianRhapsody)
-  return transport
+function queenSnippetFinder() {
+  return new FakeSnippetFinder().found('Bohemian Rhapsody', BOHEMIAN_RHAPSODY_SNIPPET)
 }
 
 function setupPhone(
   includedDecks: IncludedDeck[],
-  transport: FakeTransport,
+  snippetFinder: FakeSnippetFinder,
   random: RandomSource,
   storage = new InMemoryStorage(),
 ) {
   const clock = new FakeClock()
-  const dependencies = { includedDecks, transport, storage, random, clock }
+  const dependencies = { includedDecks, snippetFinder, storage, random, clock }
   const drawPile = createDrawPile(dependencies)
   const preferences = createPreferences({ storage })
   const start = (): Game => {
@@ -42,11 +36,11 @@ function setupPhone(
     if (game === undefined) throw new Error('No Game was started')
     return game
   }
-  return { drawPile, preferences, clock, storage, transport, start }
+  return { drawPile, preferences, clock, storage, snippetFinder, start }
 }
 
-function setup(random = fixedRandom(0), transport = queenTransport()) {
-  return setupPhone(singleIncludedDeck(QUEEN_DECK_CSV), transport, random)
+function setup(random = fixedRandom(0), snippetFinder = queenSnippetFinder()) {
+  return setupPhone(singleIncludedDeck(QUEEN_DECK_CSV), snippetFinder, random)
 }
 
 async function playTurn(game: Game, clock: FakeClock) {
@@ -234,7 +228,7 @@ describe('Game', () => {
   })
 
   it('shows the no-connection state when no provider can be reached', async () => {
-    const { start, clock } = setup(fixedRandom(0), new FakeTransport())
+    const { start, clock } = setup(fixedRandom(0), new FakeSnippetFinder())
 
     const game = start()
     await clock.run(6000)
@@ -243,10 +237,10 @@ describe('Game', () => {
   })
 
   it('spins the Roulette again on "Reintentar" from the no-connection state', async () => {
-    const { start, clock, transport } = setup(fixedRandom(0), new FakeTransport())
+    const { start, clock, snippetFinder } = setup(fixedRandom(0), new FakeSnippetFinder())
     const game = start()
     await clock.run(6000)
-    transport.respond(BOHEMIAN_RHAPSODY_SEARCH, itunesBohemianRhapsody)
+    snippetFinder.found('Bohemian Rhapsody', BOHEMIAN_RHAPSODY_SNIPPET)
 
     game.nextSong()
 
@@ -306,27 +300,10 @@ song,https://open.spotify.com/track/DDDDDDDDDDDDDDDDDDDDDD,Song D,1994,Artist D`
 
 const SMALL_DECK_TITLES = ['Song A', 'Song B', 'Song C', 'Song D']
 
-function smallDeckTransport() {
-  const transport = new FakeTransport()
-  for (const letter of ['A', 'B', 'C', 'D']) {
-    const query = new URLSearchParams({
-      term: `Artist ${letter} Song ${letter}`,
-      country: 'ES',
-      entity: 'song',
-      limit: '10',
-    })
-    const track = {
-      trackId: letter.charCodeAt(0),
-      artistName: `Artist ${letter}`,
-      trackName: `Song ${letter}`,
-      collectionName: `Album ${letter}`,
-      releaseDate: '1990-01-01T12:00:00Z',
-      previewUrl: `https://snippets.example/${letter}.m4a`,
-    }
-    transport.respond(`https://itunes.apple.com/search?${query}`, { results: [track] })
-    transport.respond(`https://itunes.apple.com/lookup?id=${track.trackId}&country=ES`, { results: [track] })
-  }
-  return transport
+function smallDeckSnippetFinder() {
+  const snippetFinder = new FakeSnippetFinder()
+  for (const letter of ['A', 'B', 'C', 'D']) snippetFinder.found(`Song ${letter}`, `https://snippets.example/${letter}.m4a`)
+  return snippetFinder
 }
 
 function seededRandom(seed: number) {
@@ -338,7 +315,7 @@ function seededRandom(seed: number) {
 }
 
 function setupSmallDeck(storage = new InMemoryStorage(), random = seededRandom(42)) {
-  return setupPhone(singleIncludedDeck(SMALL_DECK_CSV), smallDeckTransport(), random, storage)
+  return setupPhone(singleIncludedDeck(SMALL_DECK_CSV), smallDeckSnippetFinder(), random, storage)
 }
 
 async function drawTitle(game: Game, clock: FakeClock): Promise<string | undefined> {
@@ -445,8 +422,8 @@ describe('Draw order', () => {
   })
 })
 
-function setupDeck(deckCsv: string, transport = smallDeckTransport()) {
-  const phone = setupPhone([], transport, seededRandom(42))
+function setupDeck(deckCsv: string, snippetFinder = smallDeckSnippetFinder()) {
+  const phone = setupPhone([], snippetFinder, seededRandom(42))
   phone.drawPile.importDeck(deckCsv, 'deck.csv')
   return { ...phone, game: phone.start() }
 }
@@ -554,27 +531,11 @@ back,not a link,,abc,
   })
 
   it('reads quoted fields that contain commas', async () => {
-    const transport = new FakeTransport()
-    const query = new URLSearchParams({
-      term: 'Lennon, McCartney Hello, "Goodbye"',
-      country: 'ES',
-      entity: 'song',
-      limit: '10',
-    })
-    const track = {
-      trackId: 1,
-      artistName: 'Lennon, McCartney',
-      trackName: 'Hello, "Goodbye"',
-      collectionName: 'Album',
-      releaseDate: '1967-11-24T12:00:00Z',
-      previewUrl: 'https://snippets.example/hello-goodbye.m4a',
-    }
-    transport.respond(`https://itunes.apple.com/search?${query}`, { results: [track] })
-    transport.respond(`https://itunes.apple.com/lookup?id=${track.trackId}&country=ES`, { results: [track] })
+    const snippetFinder = new FakeSnippetFinder().found('Hello, "Goodbye"', 'https://snippets.example/hello-goodbye.m4a')
     const { drawPile, game, clock } = setupDeck(
       `type,url,top,center,bottom
 song,https://open.spotify.com/track/AAAAAAAAAAAAAAAAAAAAAA,"Hello, ""Goodbye""",1967,"Lennon, McCartney"`,
-      transport,
+      snippetFinder,
     )
 
     await playTurn(game, clock)
@@ -598,7 +559,7 @@ const THREE_INCLUDED_DECKS = [
 ]
 
 function setupThreeDecks(storage = new InMemoryStorage(), random = seededRandom(42)) {
-  return setupPhone(THREE_INCLUDED_DECKS, smallDeckTransport(), random, storage)
+  return setupPhone(THREE_INCLUDED_DECKS, smallDeckSnippetFinder(), random, storage)
 }
 
 function startIn(drawPile: DrawPile, random: RandomSource = fixedRandom(0)) {
@@ -636,7 +597,7 @@ const DECADE_DECKS = [
 ]
 
 function setupDecadeDecks(storage = new InMemoryStorage(), random = seededRandom(42)) {
-  return setupPhone(DECADE_DECKS, smallDeckTransport(), random, storage)
+  return setupPhone(DECADE_DECKS, smallDeckSnippetFinder(), random, storage)
 }
 
 describe('Decade filter', () => {
@@ -692,7 +653,7 @@ describe('Leaving a Game', () => {
   })
 
   it('never shows the no-connection screen for a Turn left during the countdown', async () => {
-    const { start, clock } = setup(fixedRandom(0), new FakeTransport())
+    const { start, clock } = setup(fixedRandom(0), new FakeSnippetFinder())
     const game = start()
     await settle()
     clock.advance(3000)
@@ -768,15 +729,15 @@ describe('Leaving a Game', () => {
   })
 
   it('starts the next Game with the Song prepared at the end of the last one, without looking it up again', async () => {
-    const { start, clock, transport } = setupSmallDeck()
+    const { start, clock, snippetFinder } = setupSmallDeck()
     const leftGame = start()
     await drawTitles(leftGame, clock, 1)
     await settle()
     leftGame.leave()
-    const requestsBeforeNextGame = transport.requests.length
+    const lookupsBeforeNextGame = snippetFinder.lookedUpTitles.length
 
     await playTurn(start(), clock)
 
-    expect(transport.requests).toHaveLength(requestsBeforeNextGame)
+    expect(snippetFinder.lookedUpTitles).toHaveLength(lookupsBeforeNextGame)
   })
 })

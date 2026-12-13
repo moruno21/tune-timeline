@@ -1,16 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { createBoard, type Board } from '../board/board'
 import { categoryColour, type CategoryColour } from '../game/categories'
-import { FakeClock, FakeTransport, InMemoryStorage, fixedRandom, singleIncludedDeck, startPhoneGame } from '../game/fakes'
-import itunesLayla from '../game/fixtures/itunes-search-eric-clapton-layla.json'
-import itunesBohemianRhapsody from '../game/fixtures/itunes-search-queen-bohemian-rhapsody.json'
+import { FakeClock, FakeSnippetFinder, InMemoryStorage, fixedRandom, singleIncludedDeck, startPhoneGame } from '../game/fakes'
 import { InMemoryLinkedGameDatabase } from './in-memory-linked-game-store'
 import { hostLinkedGame, joinLinkedGame, type LinkedGuest, type PlayerGuess } from './linked-game'
 
-const BOHEMIAN_RHAPSODY_SEARCH =
-  'https://itunes.apple.com/search?term=Queen+Bohemian+Rhapsody&country=ES&entity=song&limit=10'
 
-const LAYLA_SEARCH = 'https://itunes.apple.com/search?term=Eric+Clapton+Layla&country=ES&entity=song&limit=10'
 
 const QUEEN_DECK_CSV = `type,url,top,center,bottom
 song,https://open.spotify.com/track/4u7EnebtmKWzUH433cf5Qv,Bohemian Rhapsody,1975,Queen
@@ -29,12 +24,12 @@ function newBoard(): Board {
 
 async function linkedTable(guestNames: string[]) {
   const database = new InMemoryLinkedGameDatabase()
-  const transport = new FakeTransport()
-  transport.respond(BOHEMIAN_RHAPSODY_SEARCH, itunesBohemianRhapsody)
-  transport.respond(LAYLA_SEARCH, itunesLayla)
+  const snippetFinder = new FakeSnippetFinder()
+    .found('Bohemian Rhapsody', 'https://snippets.example/bohemian-rhapsody.m4a')
+    .found('Layla', 'https://snippets.example/layla.m4a')
   const clock = new FakeClock()
   const game = startPhoneGame(
-    { includedDecks: singleIncludedDeck(QUEEN_DECK_CSV), transport, storage: new InMemoryStorage(), random: fixedRandom(0), clock },
+    { includedDecks: singleIncludedDeck(QUEEN_DECK_CSV), snippetFinder, storage: new InMemoryStorage(), random: fixedRandom(0), clock },
     { linked: true },
   )
   const host = await hostLinkedGame({ store: database.connect(), random: fixedRandom(0), now: () => 0 })

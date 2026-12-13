@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { createDrawPile } from './draw-pile'
-import { FakeClock, FakeTransport, InMemoryStorage, fixedRandom, singleIncludedDeck, startPhoneGame } from './fakes'
+import { parseDeck, type Song } from './deck'
+import { FakeTransport, InMemoryStorage } from './fakes'
 import itunesBohemianRhapsody from './fixtures/itunes-search-queen-bohemian-rhapsody.json'
 import itunesBohemianRhapsodyLookup from './fixtures/itunes-lookup-queen-bohemian-rhapsody.json'
 import deezerSoberTrack from './fixtures/deezer-track-tool-sober.json'
@@ -11,6 +11,7 @@ import itunesLayla from './fixtures/itunes-search-eric-clapton-layla.json'
 import itunesDespacito from './fixtures/itunes-search-luis-fonsi-despacito.json'
 import itunesMalamente from './fixtures/itunes-search-rosalia-malamente.json'
 import itunesSober from './fixtures/itunes-search-tool-sober.json'
+import { createItunesDeezerSnippetFinder } from './snippets'
 
 type ItunesFixture = { results: { trackId: number; previewUrl?: string }[] }
 
@@ -26,45 +27,38 @@ const isDeezer = (url: string) => url.startsWith('https://api.deezer.com/')
 const itunesPreview = (fixture: ItunesFixture, trackId: number) =>
   fixture.results.find((result) => result.trackId === trackId)?.previewUrl
 
-const deckOf = (title: string, year: number, artist: string, spotifyId = '4u7EnebtmKWzUH433cf5Qv') =>
-  `type,url,top,center,bottom\nsong,https://open.spotify.com/track/${spotifyId},${title},${year},${artist}\n`
+const songOf = (title: string, year: number, artist: string, spotifyLink = 'https://open.spotify.com/track/4u7EnebtmKWzUH433cf5Qv'): Song =>
+  parseDeck(`type,url,top,center,bottom\nsong,${spotifyLink},${title},${year},${artist}\n`).songs[0]
 
-async function playOneTurn(deckCsv: string, transport: FakeTransport, storage = new InMemoryStorage()) {
-  const clock = new FakeClock()
-  const dependencies = { includedDecks: singleIncludedDeck(deckCsv), transport, storage, random: fixedRandom(0), clock }
-  const drawPile = createDrawPile(dependencies)
-  drawPile.reshuffle()
-  const game = startPhoneGame(dependencies, {}, drawPile)
-  await clock.run(6000)
-  return game.turn
-}
+const findSnippet = (song: Song, transport: FakeTransport, storage = new InMemoryStorage()) =>
+  createItunesDeezerSnippetFinder(transport, storage).find(song)
 
 describe('Snippet lookup', () => {
   it('picks the earliest studio recording, skipping live versions and live albums', async () => {
     const transport = new FakeTransport()
     transport.respond(itunesSearch('Eric Clapton Layla'), itunesLayla)
 
-    const turn = await playOneTurn(deckOf('Layla', 1970, 'Eric Clapton'), transport)
+    const lookup = await findSnippet(songOf('Layla', 1970, 'Eric Clapton'), transport)
 
-    expect(turn).toMatchObject({ phase: 'playing', snippetUrl: itunesPreview(itunesLayla, 1440912844) })
+    expect(lookup).toEqual({ kind: 'found', snippetUrl: itunesPreview(itunesLayla, 1440912844) })
   })
 
   it('ignores featured collaborators and rejects remixes when matching the artist', async () => {
     const transport = new FakeTransport()
     transport.respond(itunesSearch('Luis Fonsi Despacito'), itunesDespacito)
 
-    const turn = await playOneTurn(deckOf('Despacito', 2017, 'Luis Fonsi'), transport)
+    const lookup = await findSnippet(songOf('Despacito', 2017, 'Luis Fonsi'), transport)
 
-    expect(turn).toMatchObject({ phase: 'playing', snippetUrl: itunesPreview(itunesDespacito, 1447401620) })
+    expect(lookup).toEqual({ kind: 'found', snippetUrl: itunesPreview(itunesDespacito, 1447401620) })
   })
 
   it('matches the artist regardless of case and accents', async () => {
     const transport = new FakeTransport()
     transport.respond(itunesSearch('Rosalia Malamente'), itunesMalamente)
 
-    const turn = await playOneTurn(deckOf('Malamente', 2018, 'Rosalia'), transport)
+    const lookup = await findSnippet(songOf('Malamente', 2018, 'Rosalia'), transport)
 
-    expect(turn).toMatchObject({ phase: 'playing', snippetUrl: itunesPreview(itunesMalamente, 1386337708) })
+    expect(lookup).toEqual({ kind: 'found', snippetUrl: itunesPreview(itunesMalamente, 1386337708) })
   })
 
   it('falls back to Deezer when iTunes has no studio recording', async () => {
@@ -72,69 +66,99 @@ describe('Snippet lookup', () => {
     transport.respond(itunesSearch('Tool Sober'), itunesSober)
     transport.respond(deezerSearch('Tool Sober'), deezerSober)
 
-    const turn = await playOneTurn(deckOf('Sober', 1993, 'Tool'), transport)
+    const lookup = await findSnippet(songOf('Sober', 1993, 'Tool'), transport)
 
-    expect(turn).toMatchObject({
-      phase: 'playing',
-      snippetUrl: deezerSober.data.find((track) => track.id === 722093132)?.preview,
-    })
+    expect(lookup).toEqual({ kind: 'found', snippetUrl: deezerSober.data.find((track) => track.id === 722093132)?.preview })
+  })
+
+  it('falls back to Deezer when iTunes cannot be reached', async () => {
+    const transport = new FakeTransport()
+    transport.fail(itunesSearch('Tool Sober'))
+    transport.respond(deezerSearch('Tool Sober'), deezerSober)
+
+    const lookup = await findSnippet(songOf('Sober', 1993, 'Tool'), transport)
+
+    expect(lookup).toEqual({ kind: 'found', snippetUrl: deezerSober.data.find((track) => track.id === 722093132)?.preview })
   })
 
   it('never queries Deezer when iTunes has a studio recording', async () => {
     const transport = new FakeTransport()
     transport.respond(itunesSearch('Eric Clapton Layla'), itunesLayla)
 
-    await playOneTurn(deckOf('Layla', 1970, 'Eric Clapton'), transport)
+    await findSnippet(songOf('Layla', 1970, 'Eric Clapton'), transport)
 
     expect(transport.requests.filter(isDeezer)).toEqual([])
   })
 
-  it('treats a Song as Silent when both providers only have covers, tributes and live versions', async () => {
+  it('reports the Snippet missing when both providers only have covers, tributes and live versions', async () => {
     const transport = new FakeTransport()
     transport.respond(itunesSearch('Garth Brooks Friends in Low Places'), itunesFriendsInLowPlaces)
     transport.respond(deezerSearch('Garth Brooks Friends in Low Places'), deezerFriendsInLowPlaces)
 
-    const turn = await playOneTurn(deckOf('Friends in Low Places', 1990, 'Garth Brooks'), transport)
+    const lookup = await findSnippet(songOf('Friends in Low Places', 1990, 'Garth Brooks'), transport)
 
-    expect(turn).toEqual({ phase: 'exhausted' })
+    expect(lookup).toEqual({ kind: 'missing' })
     expect(transport.requests).toContain(deezerSearch('Garth Brooks Friends in Low Places'))
   })
 
-  it('looks a matched Song up again by its cached iTunes id without searching within the same Game', async () => {
+  it('reports the providers unreachable when neither can be reached', async () => {
+    const transport = new FakeTransport()
+    transport.fail(itunesSearch('Tool Sober'))
+    transport.fail(deezerSearch('Tool Sober'))
+
+    const lookup = await findSnippet(songOf('Sober', 1993, 'Tool'), transport)
+
+    expect(lookup).toEqual({ kind: 'unreachable' })
+  })
+
+  it('reports the providers unreachable, not the Snippet missing, when iTunes cannot be reached and Deezer has nothing', async () => {
+    const transport = new FakeTransport()
+    transport.fail(itunesSearch('Tool Sober'))
+    transport.respond(deezerSearch('Tool Sober'), { data: [] })
+
+    const lookup = await findSnippet(songOf('Sober', 1993, 'Tool'), transport)
+
+    expect(lookup).toEqual({ kind: 'unreachable' })
+  })
+
+  it('reports the providers unreachable, not the Snippet missing, when iTunes has nothing and Deezer answers with an error', async () => {
+    const transport = new FakeTransport()
+    transport.respond(itunesSearch('Tool Sober'), { results: [] })
+    transport.respond(deezerSearch('Tool Sober'), {
+      error: { type: 'Exception', message: 'Quota limit exceeded', code: 4 },
+    })
+
+    const lookup = await findSnippet(songOf('Sober', 1993, 'Tool'), transport)
+
+    expect(lookup).toEqual({ kind: 'unreachable' })
+  })
+
+  it('looks a matched Song up again by its cached iTunes id without searching', async () => {
     const transport = new FakeTransport()
     transport.respond(itunesSearch('Queen Bohemian Rhapsody'), itunesBohemianRhapsody)
     transport.respond('https://itunes.apple.com/lookup?id=6781027645&country=ES', itunesBohemianRhapsodyLookup)
-    const clock = new FakeClock()
-    const game = startPhoneGame({
-      includedDecks: singleIncludedDeck(deckOf('Bohemian Rhapsody', 1975, 'Queen')),
-      transport,
-      storage: new InMemoryStorage(),
-      random: fixedRandom(0),
-      clock,
-    })
-    await clock.run(6000)
-    game.reveal()
-    await game.nextSong()
+    const finder = createItunesDeezerSnippetFinder(transport, new InMemoryStorage())
+    const song = songOf('Bohemian Rhapsody', 1975, 'Queen')
+    await finder.find(song)
 
-    void game.reshuffle()
-    await clock.run(6000)
+    const lookup = await finder.find(song)
 
-    expect(game.turn).toMatchObject({ phase: 'playing', snippetUrl: itunesBohemianRhapsodyLookup.results[0].previewUrl })
+    expect(lookup).toEqual({ kind: 'found', snippetUrl: itunesBohemianRhapsodyLookup.results[0].previewUrl })
     expect(transport.requests.filter(isSearch)).toHaveLength(1)
   })
 
-  it('looks a matched Song up again by its cached iTunes id without searching in a new Game on the same storage', async () => {
+  it('looks a matched Song up again by its cached iTunes id without searching from a new finder on the same storage', async () => {
     const storage = new InMemoryStorage()
-    const deck = deckOf('Bohemian Rhapsody', 1975, 'Queen')
+    const song = songOf('Bohemian Rhapsody', 1975, 'Queen')
     const firstTransport = new FakeTransport()
     firstTransport.respond(itunesSearch('Queen Bohemian Rhapsody'), itunesBohemianRhapsody)
-    await playOneTurn(deck, firstTransport, storage)
+    await findSnippet(song, firstTransport, storage)
     const laterTransport = new FakeTransport()
     laterTransport.respond('https://itunes.apple.com/lookup?id=6781027645&country=ES', itunesBohemianRhapsodyLookup)
 
-    const turn = await playOneTurn(deck, laterTransport, storage)
+    const lookup = await findSnippet(song, laterTransport, storage)
 
-    expect(turn).toMatchObject({ phase: 'playing', snippetUrl: itunesBohemianRhapsodyLookup.results[0].previewUrl })
+    expect(lookup).toEqual({ kind: 'found', snippetUrl: itunesBohemianRhapsodyLookup.results[0].previewUrl })
     expect(laterTransport.requests.filter(isSearch)).toEqual([])
   })
 
@@ -142,67 +166,62 @@ describe('Snippet lookup', () => {
     const storage = new InMemoryStorage()
     const firstTransport = new FakeTransport()
     firstTransport.respond(itunesSearch('Queen Bohemian Rhapsody'), itunesBohemianRhapsody)
-    await playOneTurn(deckOf('Bohemian Rhapsody', 1975, 'Queen'), firstTransport, storage)
+    await findSnippet(songOf('Bohemian Rhapsody', 1975, 'Queen'), firstTransport, storage)
     const laterTransport = new FakeTransport()
     laterTransport.respond('https://itunes.apple.com/lookup?id=6781027645&country=ES', itunesBohemianRhapsodyLookup)
 
-    const turn = await playOneTurn(
-      'type,url,top,center,bottom\nsong,,bohemian  rhapsody,1975,QUEEN\n',
-      laterTransport,
-      storage,
-    )
+    const lookup = await findSnippet(songOf('bohemian  rhapsody', 1975, 'QUEEN', ''), laterTransport, storage)
 
-    expect(turn).toMatchObject({ phase: 'playing', snippetUrl: itunesBohemianRhapsodyLookup.results[0].previewUrl })
+    expect(lookup).toEqual({ kind: 'found', snippetUrl: itunesBohemianRhapsodyLookup.results[0].previewUrl })
     expect(laterTransport.requests.filter(isSearch)).toEqual([])
   })
 
   it('fetches a fresh Deezer Snippet by its cached id without searching', async () => {
     const storage = new InMemoryStorage()
-    const deck = deckOf('Sober', 1993, 'Tool')
+    const song = songOf('Sober', 1993, 'Tool')
     const firstTransport = new FakeTransport()
     firstTransport.respond(itunesSearch('Tool Sober'), itunesSober)
     firstTransport.respond(deezerSearch('Tool Sober'), deezerSober)
-    await playOneTurn(deck, firstTransport, storage)
+    await findSnippet(song, firstTransport, storage)
     const laterTransport = new FakeTransport()
     laterTransport.respond('https://api.deezer.com/track/722093132?output=jsonp', deezerSoberTrack)
 
-    const turn = await playOneTurn(deck, laterTransport, storage)
+    const lookup = await findSnippet(song, laterTransport, storage)
 
-    expect(turn).toMatchObject({ phase: 'playing', snippetUrl: deezerSoberTrack.preview })
+    expect(lookup).toEqual({ kind: 'found', snippetUrl: deezerSoberTrack.preview })
     expect(laterTransport.requests.filter(isSearch)).toEqual([])
   })
 
-  it('never writes a Snippet audio URL to storage', async () => {
+  it('stores the provider id under the Song id and never writes a Snippet audio URL to storage', async () => {
     const storage = new InMemoryStorage()
     const transport = new FakeTransport()
     transport.respond(itunesSearch('Queen Bohemian Rhapsody'), itunesBohemianRhapsody)
     transport.respond(itunesSearch('Tool Sober'), itunesSober)
     transport.respond(deezerSearch('Tool Sober'), deezerSober)
+    const finder = createItunesDeezerSnippetFinder(transport, storage)
 
-    await playOneTurn(deckOf('Bohemian Rhapsody', 1975, 'Queen'), transport, storage)
-    await playOneTurn(deckOf('Sober', 1993, 'Tool', '5wNFZ4rUuRJSWHg2aCsk2f'), transport, storage)
+    await finder.find(songOf('Bohemian Rhapsody', 1975, 'Queen'))
+    await finder.find(songOf('Sober', 1993, 'Tool', 'https://open.spotify.com/track/5wNFZ4rUuRJSWHg2aCsk2f'))
 
-    expect(storage.storedValues().length).toBeGreaterThan(0)
+    expect(storage.get('snippetSource:["queen","bohemian rhapsody"]')).toBe('{"provider":"itunes","id":6781027645}')
+    expect(storage.get('snippetSource:["tool","sober"]')).toBe('{"provider":"deezer","id":722093132}')
     expect(storage.storedValues().filter((value) => /audio-ssl\.itunes|dzcdn/.test(value))).toEqual([])
   })
 
   it('searches again when the cached Deezer track no longer exists', async () => {
     const storage = new InMemoryStorage()
-    const deck = deckOf('Sober', 1993, 'Tool')
+    const song = songOf('Sober', 1993, 'Tool')
     const transport = new FakeTransport()
     transport.respond(itunesSearch('Tool Sober'), itunesSober)
     transport.respond(deezerSearch('Tool Sober'), deezerSober)
-    await playOneTurn(deck, transport, storage)
+    await findSnippet(song, transport, storage)
     transport.respond('https://api.deezer.com/track/722093132?output=jsonp', {
       error: { type: 'DataException', message: 'no data', code: 800 },
     })
 
-    const turn = await playOneTurn(deck, transport, storage)
+    const lookup = await findSnippet(song, transport, storage)
 
-    expect(turn).toMatchObject({
-      phase: 'playing',
-      snippetUrl: deezerSober.data.find((track) => track.id === 722093132)?.preview,
-    })
+    expect(lookup).toEqual({ kind: 'found', snippetUrl: deezerSober.data.find((track) => track.id === 722093132)?.preview })
   })
 
   it('searches again when the cached provider id is unreadable', async () => {
@@ -211,8 +230,8 @@ describe('Snippet lookup', () => {
     const transport = new FakeTransport()
     transport.respond(itunesSearch('Eric Clapton Layla'), itunesLayla)
 
-    const turn = await playOneTurn(deckOf('Layla', 1970, 'Eric Clapton'), transport, storage)
+    const lookup = await findSnippet(songOf('Layla', 1970, 'Eric Clapton'), transport, storage)
 
-    expect(turn).toMatchObject({ phase: 'playing', snippetUrl: itunesPreview(itunesLayla, 1440912844) })
+    expect(lookup).toEqual({ kind: 'found', snippetUrl: itunesPreview(itunesLayla, 1440912844) })
   })
 })

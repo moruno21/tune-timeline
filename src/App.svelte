@@ -12,6 +12,7 @@
     realClock,
   } from './browser-dependencies'
   import { INCLUDED_DECKS } from './game/included-decks'
+  import { createItunesDeezerSnippetFinder } from './game/snippets'
   import { summarizeGameSettings } from './game-summary'
   import GuessField, { type GuessActions } from './GuessField.svelte'
   import GuessList from './GuessList.svelte'
@@ -35,7 +36,7 @@
 
   const phone = createPhone({
     includedDecks: INCLUDED_DECKS,
-    transport: fetchTransport,
+    snippetFinder: createItunesDeezerSnippetFinder(fetchTransport, localStorageStorage),
     storage: localStorageStorage,
     random: mathRandom,
     clock: realClock,

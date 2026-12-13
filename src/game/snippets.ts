@@ -1,5 +1,6 @@
 import type { Song } from './deck'
 import type { HttpTransport, KeyValueStorage } from './dependencies'
+import type { SnippetFinder, SnippetLookup } from './draw-pile'
 
 type Provider = 'itunes' | 'deezer'
 
@@ -64,11 +65,11 @@ const DEEZER_NO_DATA = 800
 
 const COLLABORATOR_SEPARATOR = /\s*(?:\bfeat\b\.?|\bft\b\.?|\bfeaturing\b|&|,)\s*/
 
-export async function findSnippetUrl(
-  song: Song,
-  transport: HttpTransport,
-  storage: KeyValueStorage,
-): Promise<string | undefined> {
+export function createItunesDeezerSnippetFinder(transport: HttpTransport, storage: KeyValueStorage): SnippetFinder {
+  return { find: (song) => findSnippet(song, transport, storage) }
+}
+
+async function findSnippet(song: Song, transport: HttpTransport, storage: KeyValueStorage): Promise<SnippetLookup> {
   let unreachableProvider = false
   const cachedSource = readSnippetSource(song, storage)
   if (cachedSource) {
@@ -76,18 +77,17 @@ export async function findSnippetUrl(
       unreachableProvider = true
       return undefined
     })
-    if (freshUrl) return freshUrl
+    if (freshUrl) return { kind: 'found', snippetUrl: freshUrl }
   }
   const match = await findStudioRecording(song, transport).catch(() => {
     unreachableProvider = true
     return undefined
   })
-  if (match) {
+  if (match?.previewUrl) {
     storage.set(snippetSourceKey(song), JSON.stringify(match.source))
-    return match.previewUrl
+    return { kind: 'found', snippetUrl: match.previewUrl }
   }
-  if (unreachableProvider) throw new Error(`No provider could be reached for ${song.artist} - ${song.title}`)
-  return undefined
+  return unreachableProvider ? { kind: 'unreachable' } : { kind: 'missing' }
 }
 
 export async function findStudioRecording(song: Song, transport: HttpTransport): Promise<Candidate | undefined> {

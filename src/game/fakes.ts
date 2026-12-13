@@ -1,6 +1,12 @@
-import type { IncludedDeck } from './deck'
+import type { IncludedDeck, Song } from './deck'
 import type { Clock, HttpTransport, KeyValueStorage, RandomSource } from './dependencies'
-import { createDrawPile, type DrawPile, type DrawPileDependencies } from './draw-pile'
+import {
+  createDrawPile,
+  type DrawPile,
+  type DrawPileDependencies,
+  type SnippetFinder,
+  type SnippetLookup,
+} from './draw-pile'
 import { startGame, type Game, type GameDependencies } from './game'
 import { snapshotSettings, type GameSettings } from './game-settings'
 import { createPreferences, type PreferencesState } from './preferences'
@@ -32,6 +38,31 @@ export class FakeTransport implements HttpTransport {
     if (this.failures.has(url)) throw new Error(`Network failure for ${url}`)
     if (!this.responses.has(url)) throw new Error(`No recorded response for ${url}`)
     return this.responses.get(url)
+  }
+}
+
+export class FakeSnippetFinder implements SnippetFinder {
+  private readonly lookups = new Map<string, SnippetLookup>()
+  readonly lookedUpTitles: string[] = []
+
+  found(title: string, snippetUrl: string): this {
+    this.lookups.set(title, { kind: 'found', snippetUrl })
+    return this
+  }
+
+  missing(title: string): this {
+    this.lookups.set(title, { kind: 'missing' })
+    return this
+  }
+
+  unreachable(title: string): this {
+    this.lookups.set(title, { kind: 'unreachable' })
+    return this
+  }
+
+  async find(song: Song): Promise<SnippetLookup> {
+    this.lookedUpTitles.push(song.title)
+    return this.lookups.get(song.title) ?? { kind: 'unreachable' }
   }
 }
 

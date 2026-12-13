@@ -1,6 +1,5 @@
 import { parseDeck, type IncludedDeck, type ParsedDeck, type RejectedRow, type Song } from './deck'
-import type { HttpTransport, KeyValueStorage, RandomSource } from './dependencies'
-import { findSnippetUrl } from './snippets'
+import type { KeyValueStorage, RandomSource } from './dependencies'
 
 export type Card = Pick<Song, 'artist' | 'year' | 'title'>
 
@@ -22,9 +21,15 @@ export type DrawSelection = { selectedDeckIds: readonly string[]; allowedDecades
 
 export type NextSong = { kind: 'song'; song: Song; snippetUrl: string } | { kind: 'exhausted' }
 
+export type SnippetLookup = { kind: 'found'; snippetUrl: string } | { kind: 'missing' } | { kind: 'unreachable' }
+
+export type SnippetFinder = {
+  find(song: Song): Promise<SnippetLookup>
+}
+
 export type DrawPileDependencies = {
   includedDecks: IncludedDeck[]
-  transport: HttpTransport
+  snippetFinder: SnippetFinder
   storage: KeyValueStorage
   random: RandomSource
 }
@@ -152,12 +157,13 @@ export class DrawPile {
     for (const listener of this.listeners) listener(state)
   }
 
-  private async resolveNext(selection: DrawSelection): Promise<NextSong> {
+  private async resolveNext(selection: DrawSelection): Promise<NextSong | undefined> {
     for (;;) {
       const song = this.peekSong(selection)
       if (!song) return { kind: 'exhausted' }
-      const snippetUrl = await findSnippetUrl(song, this.dependencies.transport, this.dependencies.storage)
-      if (snippetUrl) return { kind: 'song', song, snippetUrl }
+      const lookup = await this.dependencies.snippetFinder.find(song)
+      if (lookup.kind === 'found') return { kind: 'song', song, snippetUrl: lookup.snippetUrl }
+      if (lookup.kind === 'unreachable') return undefined
       this.markSilent(song)
     }
   }
