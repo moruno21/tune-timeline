@@ -520,7 +520,7 @@
   }
 
   main:has(:global(.action-bar)) .connection {
-    bottom: calc(env(safe-area-inset-bottom) + 96px);
+    bottom: calc(env(safe-area-inset-bottom) + var(--action-bar-height) + 8px);
   }
 
   .guest {

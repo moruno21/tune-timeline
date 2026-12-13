@@ -29,8 +29,6 @@
 
 <style>
   .turn-layout {
-    --action-bar-height: 88px;
-
     display: grid;
     gap: 16px;
     justify-items: center;
@@ -55,10 +53,7 @@
     box-sizing: border-box;
     height: calc(var(--action-bar-height) + env(safe-area-inset-bottom));
     padding: 12px max(16px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(16px, env(safe-area-inset-left));
-    background-color: var(--background);
-    background-image: var(--background-stripes);
-    background-size: 48px 48px;
-    background-attachment: fixed;
+    background: var(--background);
     box-shadow: 0 -6px 16px rgb(18 8 46 / 0.35);
   }
 

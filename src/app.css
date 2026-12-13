@@ -26,6 +26,7 @@
   --chip-selected: var(--primary);
   --chip-selected-ink: var(--ink);
   --focus-ring: 0 0 0 3px var(--background), 0 0 0 6px var(--text);
+  --action-bar-height: 88px;
   --radius-panel: 20px;
   --radius-button: 16px;
   --radius-pill: 999px;
