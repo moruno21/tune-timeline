@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { startsNewTurn } from './new-turn'
 
 describe('startsNewTurn', () => {
-  it.each(['revealed', 'exhausted', 'offline', 'idle'] as const)(
+  it.each(['revealed', 'exhausted', 'offline', 'lobby'] as const)(
     'starts a new Turn when a local Turn enters spinning from %s',
     (previous) => {
       expect(startsNewTurn(previous, 'spinning')).toBe(true)

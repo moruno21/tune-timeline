@@ -208,7 +208,7 @@ export class LinkedHost extends LinkedPlayerSession {
   mirror(game: Pick<Game, 'subscribe' | 'settings'>): () => void {
     let mirrored: string | undefined
     return game.subscribe((turn) => {
-      const stored = game.settings === undefined ? { phase: 'waiting' } : storedTurnOf(turn, game.settings.difficulty)
+      const stored = storedTurnOf(turn, game.settings.difficulty)
       const serialized = JSON.stringify(stored)
       if (serialized === mirrored) return
       mirrored = serialized

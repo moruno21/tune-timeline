@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { createBoard } from '../board/board'
-import { FakeClock, FakeTransport, InMemoryStorage, fixedRandom, singleIncludedDeck, gameSettings, pressNextSong } from '../game/fakes'
+import type { Difficulty } from '../game/categories'
+import { FakeClock, FakeTransport, InMemoryStorage, fixedRandom, singleIncludedDeck, startPhoneGame } from '../game/fakes'
 import itunesBohemianRhapsody from '../game/fixtures/itunes-search-queen-bohemian-rhapsody.json'
-import { createGame } from '../game/game'
+import type { Game } from '../game/game'
 import { InMemoryLinkedGameDatabase } from './in-memory-linked-game-store'
 import { hostLinkedGame, joinLinkedGame, type JoinResult, type LinkedGuest } from './linked-game'
 import type { LinkedTurn } from './linked-turn'
@@ -22,18 +23,15 @@ function joinedGuest(result: JoinResult): LinkedGuest {
   return result.guest
 }
 
-async function linkedTable(guestCount = 1) {
+async function linkedTable(guestCount = 1, difficulty: Difficulty = 'beginners') {
   const database = new InMemoryLinkedGameDatabase()
   const transport = new FakeTransport()
   transport.respond(BOHEMIAN_RHAPSODY_SEARCH, itunesBohemianRhapsody)
   const clock = new FakeClock()
-  const game = createGame({
-    includedDecks: singleIncludedDeck(QUEEN_DECK_CSV),
-    transport,
-    storage: new InMemoryStorage(),
-    random: fixedRandom(0),
-    clock,
-  })
+  const game = startPhoneGame(
+    { includedDecks: singleIncludedDeck(QUEEN_DECK_CSV), transport, storage: new InMemoryStorage(), random: fixedRandom(0), clock },
+    { linked: true, difficulty },
+  )
   const host = await hostLinkedGame({ store: database.connect(), random: fixedRandom(0), now: () => 0 })
   const stopMirroring = host.mirror(game)
   const guestTurns: LinkedTurn[][] = []
@@ -61,13 +59,13 @@ async function linkedTable(guestCount = 1) {
   return { database, game, clock, host, stopMirroring, latest, guestTurns, guests }
 }
 
-async function spin(game: ReturnType<typeof createGame>) {
-  void pressNextSong(game)
+async function spin(game: Game) {
+  void game.nextSong()
   await settle()
 }
 
-async function playSnippet(game: ReturnType<typeof createGame>, clock: FakeClock) {
-  const turnStarted = pressNextSong(game)
+async function playSnippet(game: Game, clock: FakeClock) {
+  const turnStarted = game.nextSong()
   await clock.run(6000)
   await turnStarted
 }
@@ -122,10 +120,9 @@ describe("Guests following the Host's Turn", () => {
   })
 
   it("shows the Turn's Category under the Host's Difficulty", async () => {
-    const { game, latest } = await linkedTable()
+    const { game, latest } = await linkedTable(1, 'experts')
 
-    void game.start(gameSettings({ difficulty: 'experts' }))
-    await settle()
+    await spin(game)
 
     expect(latest()).toEqual({
       phase: 'roulette',
@@ -212,15 +209,6 @@ describe("Guests following the Host's Turn", () => {
       difficulty: 'beginners',
       card: { artist: 'Queen', year: 1975, title: 'Bohemian Rhapsody' },
     })
-  })
-
-  it('shows Guests the Host waiting again once it leaves the Turn', async () => {
-    const { game, latest } = await linkedTable()
-    await spin(game)
-
-    game.leave()
-
-    expect(latest()).toEqual({ phase: 'waiting' })
   })
 
   it('stops updating Guests once the Host stops mirroring its Game', async () => {

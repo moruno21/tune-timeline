@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { FakeClock, FakeTransport, InMemoryStorage, fixedRandom, singleIncludedDeck, pressNextSong } from './fakes'
-import { createGame, type Game, type Turn } from './game'
+import { createDrawPile } from './draw-pile'
+import { FakeClock, FakeTransport, InMemoryStorage, fixedRandom, singleIncludedDeck, startPhoneGame } from './fakes'
+import type { Game, Turn } from './game'
 
 const DECK_CSV = `type,url,top,center,bottom
 song,https://open.spotify.com/track/AAAAAAAAAAAAAAAAAAAAAA,Song A,1961,Artist A
@@ -35,19 +36,23 @@ function respondSilent(transport: FakeTransport, letter: string) {
   transport.respond(deezerSearch(letter), { data: [] })
 }
 
+function phoneDependencies(transport: FakeTransport, storage: InMemoryStorage) {
+  return { includedDecks: singleIncludedDeck(DECK_CSV), transport, storage, random: fixedRandom(0), clock: new FakeClock() }
+}
+
 function setup(transport: FakeTransport, storage = new InMemoryStorage()) {
-  const clock = new FakeClock()
-  const game = createGame({ includedDecks: singleIncludedDeck(DECK_CSV), transport, storage, random: fixedRandom(0), clock })
+  const dependencies = phoneDependencies(transport, storage)
+  const drawPile = createDrawPile(dependencies)
   const turns: Turn[] = []
+  const game = startPhoneGame(dependencies, {}, drawPile)
   game.subscribe((turn) => turns.push(turn))
-  return { game, clock, storage, turns }
+  return { game, drawPile, clock: dependencies.clock, storage, turns }
 }
 
 async function playTurn(game: Game, clock: FakeClock) {
-  const turnStarted = pressNextSong(game)
+  if (game.turn.phase === 'revealed' || game.turn.phase === 'offline') void game.nextSong()
   await settle()
   await clock.run(6000)
-  await turnStarted
 }
 
 async function revealedTitle(game: Game, clock: FakeClock) {
@@ -78,12 +83,12 @@ describe('No connection', () => {
   }
 
   it('shows the no-connection state when the providers cannot be reached from the home screen', async () => {
-    const { game, clock } = setup(failingTransport())
+    const { game, drawPile, clock } = setup(failingTransport())
 
     await playTurn(game, clock)
 
     expect(game.turn).toEqual({ phase: 'offline' })
-    expect(game.silentSongs).toEqual([])
+    expect(drawPile.state.silentSongs).toEqual([])
   })
 
   it('shows the no-connection state when the providers cannot be reached from the Card', async () => {
@@ -101,36 +106,36 @@ describe('No connection', () => {
 
   it('plays the same Song once the connection is back', async () => {
     const transport = failingTransport()
-    const { game, clock } = setup(transport)
+    const { game, drawPile, clock } = setup(transport)
     await playTurn(game, clock)
     respondFound(transport, 'A')
 
     expect(await revealedTitle(game, clock)).toBe('Song A')
-    expect(game.silentSongs).toEqual([])
+    expect(drawPile.state.silentSongs).toEqual([])
   })
 
   it('does not mark a Song as Silent when iTunes cannot be reached and Deezer has nothing', async () => {
     const transport = new FakeTransport()
     transport.fail(itunesSearch('A'))
     transport.respond(deezerSearch('A'), { data: [] })
-    const { game, clock } = setup(transport)
+    const { game, drawPile, clock } = setup(transport)
 
     await playTurn(game, clock)
 
     expect(game.turn).toEqual({ phase: 'offline' })
-    expect(game.silentSongs).toEqual([])
+    expect(drawPile.state.silentSongs).toEqual([])
   })
 
   it('does not mark a Song as Silent when iTunes has nothing and Deezer answers with an error', async () => {
     const transport = new FakeTransport()
     transport.respond(itunesSearch('A'), { results: [] })
     transport.respond(deezerSearch('A'), { error: { type: 'Exception', message: 'Quota limit exceeded', code: 4 } })
-    const { game, clock } = setup(transport)
+    const { game, drawPile, clock } = setup(transport)
 
     await playTurn(game, clock)
 
     expect(game.turn).toEqual({ phase: 'offline' })
-    expect(game.silentSongs).toEqual([])
+    expect(drawPile.state.silentSongs).toEqual([])
   })
 
   it('falls back to Deezer when iTunes cannot be reached', async () => {
@@ -148,15 +153,16 @@ describe('No connection', () => {
 })
 
 describe('Next Song prefetch', () => {
-  it('goes straight to the exhausted screen when every remaining Song turns out Silent', async () => {
+  it('starts a Game on the exhausted screen when every remaining Song turns out Silent', async () => {
     const transport = new FakeTransport()
     respondSilent(transport, 'A')
     respondSilent(transport, 'B')
     respondSilent(transport, 'C')
-    const { game } = setup(transport)
+    const dependencies = phoneDependencies(transport, new InMemoryStorage())
+    const drawPile = createDrawPile(dependencies)
     await settle()
 
-    await pressNextSong(game)
+    const game = startPhoneGame(dependencies, {}, drawPile)
 
     expect(game.turn).toEqual({ phase: 'exhausted' })
   })
