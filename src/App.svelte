@@ -11,10 +11,12 @@
     mathRandom,
     realClock,
   } from './browser-dependencies'
-  import { CATEGORIES_BY_DIFFICULTY, categoryColour, type Difficulty } from './game/categories'
+  import { CATEGORIES_BY_DIFFICULTY, categoryColour } from './game/categories'
   import { createDrawPile } from './game/draw-pile'
   import { createGame, type Turn } from './game/game'
+  import { snapshotSettings, type GameSettings } from './game/game-settings'
   import { INCLUDED_DECKS } from './game/included-decks'
+  import { createPreferences } from './game/preferences'
   import GuessField, { type GuessActions } from './GuessField.svelte'
   import GuessList from './GuessList.svelte'
   import HomeScreen from './HomeScreen.svelte'
@@ -51,6 +53,7 @@
   }
   const drawPile = createDrawPile(phoneDependencies)
   const game = createGame({ ...phoneDependencies, clock: realClock }, drawPile)
+  const preferences = createPreferences({ storage: localStorageStorage })
 
   const board = createBoard({ storage: localStorageStorage, random: mathRandom })
 
@@ -65,12 +68,12 @@
   let guessLocked = $state(board.writingGuessLocked)
   let markedThisTurn = $state(board.turnMark !== undefined)
   let bingoCelebrations = $state(0)
-  let difficulty = $state<Difficulty>(game.difficulty)
+  let preferencesState = $state(preferences.state)
   let allowedSongCount = $state(game.allowedSongCount)
   let decks = $state(game.decks)
   let decades = $state(game.decades)
-  let linked = $state(game.linked)
   let host = $state<LinkedHost>()
+  let hostedSettings: GameSettings | undefined
   let hostStarted = $state(false)
   let startingGame = false
   let hostingFailed = $state(false)
@@ -97,6 +100,7 @@
     syncTurnMarking(next)
   })
   onDestroy(unsubscribe)
+  onDestroy(preferences.subscribe((current) => (preferencesState = current)))
   onDestroy(
     board.subscribe((current) => {
       boardSquares = current.squares
@@ -155,12 +159,14 @@
     hostingFailed = false
     unlockAudio()
     try {
-      const linkedHost = await hostIfLinked({ game, connect: connectLinkedGameStore, random: mathRandom, now: Date.now })
+      const settings = snapshotSettings(preferences, drawPile)
+      const linkedHost = await hostIfLinked({ settings, connect: connectLinkedGameStore, random: mathRandom, now: Date.now })
       if (linkedHost === undefined) {
-        void game.nextSong()
+        void game.start(settings)
         return
       }
       hostedLinkedGame(linkedHost)
+      hostedSettings = settings
     } catch {
       hostingFailed = true
     } finally {
@@ -179,7 +185,8 @@
     hostStarted = true
     stopMirroring?.()
     stopMirroring = host?.mirror(game)
-    startTurn()
+    unlockAudio()
+    void game.start(hostedSettings ?? snapshotSettings(preferences, drawPile))
   }
 
   function leaveGame() {
@@ -191,6 +198,7 @@
     followPlayers(undefined)
     void host?.leave().catch(() => {})
     host = undefined
+    hostedSettings = undefined
   }
 
   function joinedAsGuest(joined: LinkedGuest) {
@@ -285,11 +293,9 @@
   }
 
   function closeSettings() {
-    difficulty = game.difficulty
     allowedSongCount = game.allowedSongCount
     decks = game.decks
     decades = game.decades
-    linked = game.linked
     settingsOpen = false
   }
 
@@ -318,7 +324,11 @@
   function localTurnStage(current: Turn): TurnStageView | undefined {
     switch (current.phase) {
       case 'spinning':
-        return { phase: 'roulette', categories: CATEGORIES_BY_DIFFICULTY[difficulty], category: current.category }
+        return {
+          phase: 'roulette',
+          categories: CATEGORIES_BY_DIFFICULTY[game.settings?.difficulty ?? 'beginners'],
+          category: current.category,
+        }
       case 'countdown':
         return { phase: 'countdown', category: current.category }
       case 'playing':
@@ -420,7 +430,7 @@
       <button class="button primary" onclick={startHostedGame}>Siguiente canción</button>
     </section>
   {:else if turn.phase === 'idle' && settingsOpen}
-    <SettingsScreen {game} onclose={closeSettings} />
+    <SettingsScreen {game} {preferences} onclose={closeSettings} />
   {:else if turn.phase === 'idle' && boardOpen}
     <BoardScreen
       squares={boardSquares}
@@ -432,11 +442,11 @@
     />
   {:else if turn.phase === 'idle'}
     <HomeScreen
-      {difficulty}
+      difficulty={preferencesState.difficulty}
       {decks}
       {decades}
       {allowedSongCount}
-      {linked}
+      linked={preferencesState.linked}
       onstart={startGame}
       onopensettings={() => (settingsOpen = true)}
       onopenboard={openBoard}

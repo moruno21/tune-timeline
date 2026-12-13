@@ -1,5 +1,7 @@
 import type { IncludedDeck } from './deck'
 import type { Clock, HttpTransport, KeyValueStorage, RandomSource } from './dependencies'
+import type { Game } from './game'
+import type { GameSettings } from './game-settings'
 
 export class FakeTransport implements HttpTransport {
   private readonly responses = new Map<string, unknown>()
@@ -85,3 +87,9 @@ export class FakeClock implements Clock {
 }
 
 export const singleIncludedDeck = (csv: string): IncludedDeck[] => [{ id: 'deck', name: 'Mazo', csv }]
+
+export const gameSettings = (overrides: Partial<GameSettings> = {}): GameSettings =>
+  Object.freeze({ difficulty: 'beginners', linked: false, selectedDeckIds: [], allowedDecades: [], ...overrides })
+
+export const pressNextSong = (game: Pick<Game, 'turn' | 'start' | 'nextSong'>, settings = gameSettings()): Promise<void> =>
+  game.turn.phase === 'idle' ? game.start(settings) : game.nextSong()

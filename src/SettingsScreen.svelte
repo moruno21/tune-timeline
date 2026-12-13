@@ -1,12 +1,13 @@
 <script lang="ts">
-  import { untrack } from 'svelte'
+  import { onDestroy, untrack } from 'svelte'
   import BackLink from './BackLink.svelte'
   import { cardColour } from './game/card-colour'
   import type { Difficulty } from './game/categories'
   import type { RejectionReason } from './game/deck'
   import { IMPORTED_DECK_ID, type Game } from './game/game'
+  import type { Preferences } from './game/preferences'
 
-  let { game, onclose }: { game: Game; onclose: () => void } = $props()
+  let { game, preferences, onclose }: { game: Game; preferences: Preferences; onclose: () => void } = $props()
 
   const REJECTION_MESSAGES: Record<RejectionReason, string> = {
     'invalid-spotify-link': 'Enlace de Spotify no válido',
@@ -22,22 +23,13 @@
   let settingsNotice = $state<string | undefined>()
   let rejectedRows = $state(untrack(() => game.rejectedRows))
   let silentSongs = $state(untrack(() => game.silentSongs))
-  let difficulty = $state<Difficulty>(untrack(() => game.difficulty))
-  let linked = $state(untrack(() => game.linked))
+  let preferencesState = $state(untrack(() => preferences.state))
   let decks = $state(untrack(() => game.decks))
   let decades = $state(untrack(() => game.decades))
   let allowedSongCount = $state(untrack(() => game.allowedSongCount))
   let importedDeck = $derived(decks.find(({ id }) => id === IMPORTED_DECK_ID))
 
-  function chooseDifficulty(chosen: Difficulty) {
-    game.setDifficulty(chosen)
-    difficulty = game.difficulty
-  }
-
-  function chooseLinked(chosen: boolean) {
-    game.setLinked(chosen)
-    linked = game.linked
-  }
+  onDestroy(untrack(() => preferences.subscribe((current) => (preferencesState = current))))
 
   function refreshDecks() {
     decks = game.decks
@@ -100,8 +92,8 @@
       {#each DIFFICULTY_OPTIONS as option (option.difficulty)}
         <button
           class="segment"
-          aria-pressed={difficulty === option.difficulty}
-          onclick={() => chooseDifficulty(option.difficulty)}
+          aria-pressed={preferencesState.difficulty === option.difficulty}
+          onclick={() => preferences.setDifficulty(option.difficulty)}
         >
           {option.label}
         </button>
@@ -111,8 +103,8 @@
   <section class="group">
     <h2>Modo</h2>
     <div class="segmented" role="group" aria-label="Modo">
-      <button class="segment" aria-pressed={!linked} onclick={() => chooseLinked(false)}>Un móvil</button>
-      <button class="segment" aria-pressed={linked} onclick={() => chooseLinked(true)}>Conectada</button>
+      <button class="segment" aria-pressed={!preferencesState.linked} onclick={() => preferences.setLinked(false)}>Un móvil</button>
+      <button class="segment" aria-pressed={preferencesState.linked} onclick={() => preferences.setLinked(true)}>Conectada</button>
     </div>
   </section>
   <section class="group">

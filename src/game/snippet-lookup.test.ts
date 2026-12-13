@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FakeClock, FakeTransport, InMemoryStorage, fixedRandom, singleIncludedDeck } from './fakes'
+import { FakeClock, FakeTransport, InMemoryStorage, fixedRandom, singleIncludedDeck, pressNextSong } from './fakes'
 import itunesBohemianRhapsody from './fixtures/itunes-search-queen-bohemian-rhapsody.json'
 import itunesBohemianRhapsodyLookup from './fixtures/itunes-lookup-queen-bohemian-rhapsody.json'
 import deezerSoberTrack from './fixtures/deezer-track-tool-sober.json'
@@ -33,7 +33,7 @@ async function playOneTurn(deckCsv: string, transport: FakeTransport, storage = 
   const clock = new FakeClock()
   const game = createGame({ includedDecks: singleIncludedDeck(deckCsv), transport, storage, random: fixedRandom(0), clock })
   game.reshuffle()
-  const turnStarted = game.nextSong()
+  const turnStarted = pressNextSong(game)
   await clock.run(6000)
   await turnStarted
   return game.turn
@@ -112,13 +112,13 @@ describe('Snippet lookup', () => {
       random: fixedRandom(0),
       clock,
     })
-    const firstTurn = game.nextSong()
+    const firstTurn = pressNextSong(game)
     await clock.run(6000)
     await firstTurn
     game.reveal()
     game.reshuffle()
 
-    const secondTurn = game.nextSong()
+    const secondTurn = pressNextSong(game)
     await clock.run(6000)
     await secondTurn
 

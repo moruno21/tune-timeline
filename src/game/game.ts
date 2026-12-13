@@ -1,7 +1,8 @@
-import { CATEGORIES_BY_DIFFICULTY, type Category, type Difficulty } from './categories'
+import { CATEGORIES_BY_DIFFICULTY, type Category } from './categories'
 import type { IncludedDeck, RejectedRow, Song } from './deck'
 import type { Clock, HttpTransport, KeyValueStorage, RandomSource } from './dependencies'
 import { createDrawPile, type Card, type DecadeChoice, type DeckChoice, type DrawPile } from './draw-pile'
+import type { GameSettings } from './game-settings'
 
 export { IMPORTED_DECK_ID, type Card, type DecadeChoice, type DeckChoice } from './draw-pile'
 
@@ -26,8 +27,6 @@ export type GameDependencies = {
 
 const SPIN_MILLISECONDS = 3000
 const COUNTDOWN_MILLISECONDS = 3000
-const DIFFICULTY_KEY = 'temazo.difficulty'
-const LINKED_KEY = 'temazo.linked'
 
 export function createGame(dependencies: GameDependencies, drawPile: DrawPile = createDrawPile(dependencies)): Game {
   return new Game(dependencies, drawPile)
@@ -36,6 +35,7 @@ export function createGame(dependencies: GameDependencies, drawPile: DrawPile = 
 export class Game {
   private currentTurn: Turn = { phase: 'idle' }
   private currentSong: Song | undefined
+  private currentSettings: GameSettings | undefined
   private readonly listeners = new Set<(turn: Turn) => void>()
   private turnsStarted = 0
 
@@ -76,22 +76,8 @@ export class Game {
     return this.currentTurn
   }
 
-  get difficulty(): Difficulty {
-    const stored = this.dependencies.storage.get(DIFFICULTY_KEY)
-    return stored === 'experts' ? 'experts' : 'beginners'
-  }
-
-  setDifficulty(difficulty: Difficulty): void {
-    this.dependencies.storage.set(DIFFICULTY_KEY, difficulty)
-  }
-
-  get linked(): boolean {
-    return this.dependencies.storage.get(LINKED_KEY) === 'true'
-  }
-
-  setLinked(linked: boolean): void {
-    if (this.currentTurn.phase !== 'idle') return
-    this.dependencies.storage.set(LINKED_KEY, String(linked))
+  get settings(): GameSettings | undefined {
+    return this.currentSettings
   }
 
   get silentSongs(): Card[] {
@@ -104,20 +90,26 @@ export class Game {
     return () => this.listeners.delete(listener)
   }
 
-  async nextSong(): Promise<void> {
-    const { phase } = this.currentTurn
-    if (phase === 'spinning' || phase === 'countdown' || phase === 'exhausted') return
-    await this.startTurn()
+  async start(settings: GameSettings): Promise<void> {
+    if (this.currentTurn.phase !== 'idle') return
+    await this.startTurn(settings)
   }
 
-  private async startTurn(): Promise<void> {
-    if (this.allowedSongCount === 0) return
+  async nextSong(): Promise<void> {
+    const { phase } = this.currentTurn
+    if (phase === 'idle' || phase === 'spinning' || phase === 'countdown' || phase === 'exhausted') return
+    await this.startTurn(this.currentSettings)
+  }
+
+  private async startTurn(settings: GameSettings | undefined): Promise<void> {
+    if (settings === undefined || this.allowedSongCount === 0) return
+    this.currentSettings = settings
     if (!this.drawPile.hasNextSong()) {
       this.update({ phase: 'exhausted' })
       return
     }
     const turnNumber = ++this.turnsStarted
-    const category = this.pickCategory()
+    const category = this.pickCategory(settings)
     this.update({ phase: 'spinning', category })
     const pendingNext = this.drawPile.takeNext()
     await this.dependencies.clock.wait(SPIN_MILLISECONDS)
@@ -137,8 +129,8 @@ export class Game {
     this.update({ phase: 'playing', category, snippetUrl: next.snippetUrl, playback: 'running', take: 1 })
   }
 
-  private pickCategory(): Category {
-    const categories = CATEGORIES_BY_DIFFICULTY[this.difficulty]
+  private pickCategory({ difficulty }: GameSettings): Category {
+    const categories = CATEGORIES_BY_DIFFICULTY[difficulty]
     return categories[Math.floor(this.dependencies.random() * categories.length)]
   }
 
@@ -168,17 +160,20 @@ export class Game {
   leave(): void {
     if (this.currentTurn.phase === 'idle') return
     this.turnsStarted++
+    this.currentSettings = undefined
     this.update({ phase: 'idle' })
   }
 
   async reshuffle(): Promise<void> {
     this.drawPile.reshuffle()
-    if (this.currentTurn.phase === 'exhausted') await this.startTurn()
+    if (this.currentTurn.phase === 'exhausted') await this.startTurn(this.currentSettings)
   }
 
   importDeck(deckCsv: string, fileName: string): boolean {
     if (!this.drawPile.importDeck(deckCsv, fileName)) return false
-    if (this.currentTurn.phase === 'exhausted') this.update({ phase: 'idle' })
+    if (this.currentTurn.phase !== 'exhausted') return true
+    this.currentSettings = undefined
+    this.update({ phase: 'idle' })
     return true
   }
 

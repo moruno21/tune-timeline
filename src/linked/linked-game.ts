@@ -2,6 +2,7 @@ import type { Board, TurnMarking } from '../board/board'
 import { categoryColour } from '../game/categories'
 import type { RandomSource } from '../game/dependencies'
 import type { Game } from '../game/game'
+import type { GameSettings } from '../game/game-settings'
 import type { LinkedGameStore } from './linked-game-store'
 import { linkedTurnOf, storedTurnOf, type LinkedTurn } from './linked-turn'
 
@@ -61,17 +62,17 @@ async function deleteGamesCreatedBefore(store: LinkedGameStore, cutoff: number):
 }
 
 export async function hostIfLinked({
-  game,
+  settings,
   connect,
   random,
   now,
 }: {
-  game: Pick<Game, 'linked'>
+  settings: Pick<GameSettings, 'linked'>
   connect: () => Promise<LinkedGameStore>
   random: RandomSource
   now: () => number
 }): Promise<LinkedHost | undefined> {
-  return game.linked ? hostLinkedGame({ store: await connect(), random, now }) : undefined
+  return settings.linked ? hostLinkedGame({ store: await connect(), random, now }) : undefined
 }
 
 export async function joinLinkedGame({ store, board, joinCode, name }: JoinRequest): Promise<JoinResult> {
@@ -204,10 +205,10 @@ abstract class LinkedPlayerSession {
 }
 
 export class LinkedHost extends LinkedPlayerSession {
-  mirror(game: Pick<Game, 'subscribe' | 'difficulty'>): () => void {
+  mirror(game: Pick<Game, 'subscribe' | 'settings'>): () => void {
     let mirrored: string | undefined
     return game.subscribe((turn) => {
-      const stored = storedTurnOf(turn, game.difficulty)
+      const stored = game.settings === undefined ? { phase: 'waiting' } : storedTurnOf(turn, game.settings.difficulty)
       const serialized = JSON.stringify(stored)
       if (serialized === mirrored) return
       mirrored = serialized
