@@ -303,6 +303,7 @@
   }
 
   const hasTopBar = $derived(guest !== undefined || turn.phase !== 'idle' || (host !== undefined && !joinOpen))
+  const hasBackLink = $derived(guest === undefined && turn.phase === 'idle' && (settingsOpen || boardOpen))
 
   function startTurn() {
     unlockAudio()
@@ -319,7 +320,7 @@
   />
 {/snippet}
 
-<main class:with-top-bar={hasTopBar}>
+<main class:with-top-bar={hasTopBar || hasBackLink}>
   {#if guest !== undefined}
     <section class="guest">
       <p class="pill">Partida {guest.joinCode}</p>

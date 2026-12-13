@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte'
+  import BackLink from './BackLink.svelte'
   import type { JoinResult, LinkedGuest } from './linked/linked-game'
 
   let {
@@ -47,7 +48,7 @@
   }
 </script>
 
-<button class="link back" onclick={onclose}>← Volver</button>
+<BackLink onclick={onclose} />
 
 {#if needsBoard}
   <section class="join">
@@ -82,13 +83,6 @@
 {/if}
 
 <style>
-  .back {
-    position: absolute;
-    top: calc(env(safe-area-inset-top) + 16px);
-    left: max(8px, env(safe-area-inset-left));
-    text-decoration: none;
-  }
-
   .join {
     display: grid;
     gap: 20px;
