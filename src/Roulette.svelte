@@ -1,42 +1,20 @@
 <script lang="ts">
   import { categoryColour, type Category } from './game/categories'
+  import { labelTransform, landingRotation, sectorPath } from './roulette-geometry'
 
   let { categories, category }: { categories: readonly Category[]; category: Category } = $props()
 
-  const RADIUS = 96
-  const LABEL_RADIUS = 58
-  const FULL_TURNS = 5
-
-  const sectorAngle = $derived(360 / categories.length)
   const landingIndex = $derived(Math.max(0, categories.findIndex((candidate) => candidate.id === category.id)))
-  const landingRotation = $derived(FULL_TURNS * 360 - (landingIndex + 0.5) * sectorAngle)
-
-  function pointAt(angle: number, radius: number): string {
-    const radians = (angle * Math.PI) / 180
-    return `${radius * Math.sin(radians)} ${-radius * Math.cos(radians)}`
-  }
-
-  function sectorPath(index: number): string {
-    const start = index * sectorAngle
-    const end = start + sectorAngle
-    return `M 0 0 L ${pointAt(start, RADIUS)} A ${RADIUS} ${RADIUS} 0 0 1 ${pointAt(end, RADIUS)} Z`
-  }
-
-  function labelTransform(index: number): string {
-    const middle = (index + 0.5) * sectorAngle
-    return middle > 180
-      ? `rotate(${middle + 90}) translate(${-LABEL_RADIUS} 0)`
-      : `rotate(${middle - 90}) translate(${LABEL_RADIUS} 0)`
-  }
+  const rotation = $derived(landingRotation(categories.length, landingIndex))
 </script>
 
 <div class="roulette">
   <svg viewBox="-104 -116 208 220" role="img" aria-label="Ruleta">
     <circle class="rim" r="102" />
-    <g class="wheel" style:--landing-rotation="{landingRotation}deg">
+    <g class="wheel" style:--landing-rotation="{rotation}deg">
       {#each categories as sector, index (sector.id)}
-        <path class="sector" d={sectorPath(index)} style:fill="var(--sector-{categoryColour(sector.id)})" />
-        <text transform={labelTransform(index)}>{sector.label}</text>
+        <path class="sector" d={sectorPath(categories.length, index)} style:fill="var(--sector-{categoryColour(sector.id)})" />
+        <text transform={labelTransform(categories.length, index)}>{sector.label}</text>
       {/each}
     </g>
     <circle class="hub" r="14" />
