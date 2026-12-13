@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { checkSongs, formatSongCheck } from './check-songs'
-import { FakeTransport } from './fakes'
+import { FakeTransport } from '../fakes'
 import deezerFriendsInLowPlaces from './fixtures/deezer-search-garth-brooks-friends-in-low-places.json'
 import itunesFriendsInLowPlaces from './fixtures/itunes-search-garth-brooks-friends-in-low-places.json'
 import deezerSober from './fixtures/deezer-search-tool-sober.json'

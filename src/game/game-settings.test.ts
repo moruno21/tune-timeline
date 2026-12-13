@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { IncludedDeck } from './deck'
 import { createDrawPile } from './draw-pile'
-import { FakeSnippetFinder, InMemoryStorage, fixedRandom } from './fakes'
+import { FakeSnippetFinder, InMemoryStorage, fixedRandom } from '../fakes'
 import { snapshotSettings } from './game-settings'
 import { createPreferences } from './preferences'
 

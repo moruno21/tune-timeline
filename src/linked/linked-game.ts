@@ -1,5 +1,5 @@
 import type { Board } from '../board/board'
-import type { RandomSource } from '../game/dependencies'
+import type { RandomSource } from '../dependencies'
 import type { Game } from '../game/game'
 import type { GameSettings } from '../game/game-settings'
 import type { LinkedGameStore } from './linked-game-store'

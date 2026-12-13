@@ -1,5 +1,5 @@
 import { parseDeck, type IncludedDeck, type ParsedDeck, type RejectedRow, type Song } from './deck'
-import type { KeyValueStorage, RandomSource } from './dependencies'
+import type { KeyValueStorage, RandomSource } from '../dependencies'
 import {
   readDeselectedDeckIds,
   readDisallowedDecades,

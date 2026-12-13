@@ -1,6 +1,6 @@
 import { CATEGORIES_BY_DIFFICULTY, type Category } from './categories'
 import type { Song } from './deck'
-import type { Clock, RandomSource } from './dependencies'
+import type { Clock, RandomSource } from '../dependencies'
 import type { Card, DrawPile } from './draw-pile'
 import type { GameSettings } from './game-settings'
 

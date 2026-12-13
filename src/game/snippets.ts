@@ -1,5 +1,5 @@
 import type { Song } from './deck'
-import type { HttpTransport, KeyValueStorage } from './dependencies'
+import type { HttpTransport, KeyValueStorage } from '../dependencies'
 import type { SnippetFinder, SnippetLookup } from './draw-pile'
 
 type Provider = 'itunes' | 'deezer'

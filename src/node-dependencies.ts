@@ -1,4 +1,4 @@
-import type { HttpTransport } from './game/dependencies'
+import type { HttpTransport } from './dependencies'
 
 const JSONP_CALLBACK = 'temazoJsonp'
 

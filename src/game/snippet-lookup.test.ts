@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseDeck, type Song } from './deck'
-import { FakeTransport, InMemoryStorage } from './fakes'
+import { FakeTransport, InMemoryStorage } from '../fakes'
 import itunesBohemianRhapsody from './fixtures/itunes-search-queen-bohemian-rhapsody.json'
 import itunesBohemianRhapsodyLookup from './fixtures/itunes-lookup-queen-bohemian-rhapsody.json'
 import deezerSoberTrack from './fixtures/deezer-track-tool-sober.json'

@@ -1,5 +1,5 @@
 import { parseDeck, type Song } from './deck'
-import type { HttpTransport } from './dependencies'
+import type { HttpTransport } from '../dependencies'
 import { findStudioRecording, type Candidate } from './snippets'
 
 export type SongCheckOutcome =
