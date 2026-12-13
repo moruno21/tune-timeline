@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
+import { createBoard } from '../board/board'
 import { CATEGORIES_BY_DIFFICULTY, categoryColour } from '../game/categories'
 import { FakeClock, FakeTransport, InMemoryStorage, fixedRandom, singleIncludedDeck } from '../game/fakes'
 import itunesBohemianRhapsody from '../game/fixtures/itunes-search-queen-bohemian-rhapsody.json'
 import { InMemoryLinkedGameDatabase } from '../linked/in-memory-linked-game-store'
+import { joinLinkedGame, type JoinResult, type LinkedGuest } from '../linked/linked-game'
 import type { LinkedGameStore } from '../linked/linked-game-store'
+import { resumeLinkedGame } from '../linked/linked-resume'
 import { createPhone, type Phone, type PhoneState } from './phone'
 
 const BOHEMIAN_RHAPSODY_SEARCH =
@@ -30,16 +33,42 @@ function setup({
   connect = (): Promise<LinkedGameStore> => new Promise(() => {}),
 } = {}) {
   const clock = new FakeClock()
+  const storage = new InMemoryStorage()
   const phone = createPhone({
     includedDecks: singleIncludedDeck(deckCsv),
     transport,
-    storage: new InMemoryStorage(),
+    storage,
     random: fixedRandom(0),
     clock,
     connect,
     now: () => 0,
   })
-  return { phone, clock }
+  return { phone, clock, storage }
+}
+
+async function hosting(options: { deckCsv?: string } = {}) {
+  const database = new InMemoryLinkedGameDatabase()
+  const connect = async () => database.connect('host-uid')
+  const hosted = setup({ ...options, connect })
+  hosted.phone.preferences.setLinked(true)
+  await hosted.phone.start()
+  const joinCode = hosted.phone.state.kind === 'lobby' ? hosted.phone.state.joinCode : ''
+  return { ...hosted, database, connect, joinCode }
+}
+
+async function joinAsGuest(database: InMemoryLinkedGameDatabase, joinCode: string, name: string) {
+  const board = createBoard({ storage: new InMemoryStorage(), random: fixedRandom(0.3) })
+  board.startNew()
+  const result: JoinResult = await joinLinkedGame({ store: database.connect(`${name}-uid`), board, joinCode, name })
+  if (result.outcome !== 'joined') throw new Error(`Expected to join, got ${result.outcome}`)
+  result.guest.shareGuess(board)
+  return { guest: result.guest, board }
+}
+
+function endedFor(guest: LinkedGuest) {
+  let ended = false
+  guest.onEnded(() => (ended = true))
+  return () => ended
 }
 
 function queenTransport() {
@@ -207,16 +236,207 @@ describe('Phone', () => {
       expect(phone.state).toEqual<PhoneState>({ kind: 'home', starting: false, hostingFailed: true })
     })
 
-    it('hands back the Linked Game it hosts with the Game settings', async () => {
+    it('retries hosting after hosting failed', async () => {
       const database = new InMemoryLinkedGameDatabase()
-      const { phone } = setup({ connect: async () => database.connect('host-uid') })
+      let attempts = 0
+      const { phone } = setup({
+        connect: async () => {
+          attempts++
+          if (attempts === 1) throw new Error('offline')
+          return database.connect('host-uid')
+        },
+      })
       phone.preferences.setLinked(true)
+      await phone.start()
 
-      const hosted = await phone.start()
+      await phone.start()
 
-      expect(hosted?.settings).toMatchObject({ linked: true, difficulty: 'beginners' })
-      expect(hosted?.host.joinCode).toMatch(/\S/)
+      expect(phone.state).toMatchObject({ kind: 'lobby', joinCode: expect.stringMatching(/^[A-Z]{4}$/) })
+    })
+  })
+
+  describe('hosting a Linked Game', () => {
+    it('opens the lobby with a Join code and the Game settings', async () => {
+      const { phone, joinCode } = await hosting()
+
+      expect(joinCode).toMatch(/^[A-Z]{4}$/)
+      expect(phone.state).toMatchObject({
+        kind: 'lobby',
+        joinCode,
+        players: [],
+        settings: { linked: true, difficulty: 'beginners' },
+        connected: true,
+      })
+    })
+
+    it('shows the Guests who join the lobby', async () => {
+      const { phone, database, joinCode } = await hosting()
+
+      await joinAsGuest(database, joinCode, 'Bea')
+
+      expect(phone.state).toMatchObject({ kind: 'lobby', players: [{ name: 'Bea', host: false }] })
+    })
+
+    it('lists the Host under its name in the lobby', async () => {
+      const { phone } = await hosting()
+
+      phone.nameHost('Ana')
+      await settle()
+
+      expect(phone.state).toMatchObject({ kind: 'lobby', players: [{ name: 'Ana', host: true }] })
+    })
+
+    it('plays as Host once the hosted Game starts, under the Host name', async () => {
+      const { phone, database, joinCode } = await hosting()
+      await joinAsGuest(database, joinCode, 'Bea')
+
+      phone.startHostedGame('Ana')
+
+      expect(phone.state).toEqual<PhoneState>({
+        kind: 'playing',
+        role: 'host',
+        joinCode,
+        turn: { stage: 'roulette', categories: BEGINNERS, category: BEFORE_2000 },
+        players: [
+          { name: 'Ana', host: true },
+          { name: 'Bea', host: false },
+        ],
+        guesses: [
+          { name: 'Ana', host: true, handedIn: false },
+          { name: 'Bea', host: false, handedIn: false },
+        ],
+        bingoCaller: undefined,
+        connected: true,
+        turnMarking: undefined,
+      })
+    })
+
+    it('mirrors its Game to the Guests', async () => {
+      const { phone, clock, database, joinCode } = await hosting()
+      const { guest } = await joinAsGuest(database, joinCode, 'Bea')
+      const phases: string[] = []
+      guest.subscribeTurn((turn) => {
+        if (phases.at(-1) !== turn.phase) phases.push(turn.phase)
+      })
+
+      phone.startHostedGame('Ana')
+      await clock.run(6000)
+      phone.reveal()
+
+      expect(phases).toEqual(['waiting', 'roulette', 'snippet', 'reveal'])
+    })
+
+    it('drives the Snippet from its own Game', async () => {
+      const { phone, clock } = await hosting()
+
+      phone.startHostedGame('Ana')
+      await clock.run(6000)
+
+      expect(turnOf(phone)).toMatchObject({
+        stage: 'snippet',
+        snippet: { url: BOHEMIAN_RHAPSODY_SNIPPET, playback: 'running', take: 1 },
+      })
+    })
+
+    it('shows the Guesses handed in by its Guests', async () => {
+      const { phone, database, joinCode } = await hosting()
+      const { board } = await joinAsGuest(database, joinCode, 'Bea')
+      phone.startHostedGame('Ana')
+
+      board.writeGuess('Queen')
+      board.handInGuess()
+
+      expect(phone.state).toMatchObject({ guesses: [{ name: 'Ana' }, { name: 'Bea', handedIn: true }] })
+    })
+
+    it('shows the Guest who calls Bingo', async () => {
+      const { phone, database, joinCode } = await hosting()
+      const { guest } = await joinAsGuest(database, joinCode, 'Bea')
+      phone.startHostedGame('Ana')
+
+      await database.connect('Bea-uid').writeServerTime(`games/${guest.joinCode}/players/Bea-uid/bingoCalledAt`)
+
+      expect(phone.state).toMatchObject({ kind: 'playing', bingoCaller: 'Bea' })
+    })
+
+    it('shows when it loses the connection to the Linked Game', async () => {
+      const { phone, database } = await hosting()
+      phone.startHostedGame('Ana')
+
+      database.setOnline('host-uid', false)
+
+      expect(phone.state).toMatchObject({ kind: 'playing', role: 'host', connected: false })
+    })
+
+    it('opens the Turn marking on the Card when a Board exists', async () => {
+      const { phone, clock } = await hosting()
+      phone.board.startNew()
+      phone.startHostedGame('Ana')
+      await clock.run(6000)
+
+      phone.reveal()
+
+      expect(phone.board.turnMarking?.colour).toBe(categoryColour(BEFORE_2000.id))
+      expect(turnMarkingOf(phone)).toMatchObject({ fromPreviousTurn: false })
+    })
+
+    it('stays at home and ends the Linked Game when the Draw pile allows no Song', async () => {
+      const { phone, storage, connect } = await hosting({ deckCsv: 'type,url,top,center,bottom' })
+      await settle()
+
       expect(phone.state).toEqual<PhoneState>({ kind: 'home', starting: false, hostingFailed: false })
+      expect(await resumeLinkedGame({ storage, connect })).toBeUndefined()
+    })
+
+    it('remembers the Linked Game it hosts', async () => {
+      const { storage, connect, joinCode } = await hosting()
+
+      const resumed = await resumeLinkedGame({ storage, connect })
+
+      expect(resumed).toMatchObject({ role: 'host', session: { joinCode } })
+    })
+
+    describe('leaving', () => {
+      it('ends the Linked Game for its Guests, forgets it and closes the Turn marking', async () => {
+        const { phone, clock, storage, connect, database, joinCode } = await hosting()
+        const { guest } = await joinAsGuest(database, joinCode, 'Bea')
+        const guestSawEnd = endedFor(guest)
+        phone.board.startNew()
+        phone.startHostedGame('Ana')
+        await clock.run(6000)
+        phone.reveal()
+
+        phone.leave()
+        await settle()
+
+        expect(phone.state).toEqual<PhoneState>({ kind: 'home', starting: false, hostingFailed: false })
+        expect(guestSawEnd()).toBe(true)
+        expect(await resumeLinkedGame({ storage, connect })).toBeUndefined()
+        expect(phone.board.turnMarking).toBeUndefined()
+      })
+
+      it('ends the Linked Game from the lobby', async () => {
+        const { phone, database, joinCode } = await hosting()
+        const { guest } = await joinAsGuest(database, joinCode, 'Bea')
+        const guestSawEnd = endedFor(guest)
+
+        phone.leave()
+        await settle()
+
+        expect(phone.state.kind).toBe('home')
+        expect(guestSawEnd()).toBe(true)
+      })
+
+      it('stops mirroring the Game it left', async () => {
+        const { phone, clock, database, joinCode } = await hosting()
+        phone.startHostedGame('Ana')
+        phone.leave()
+        await settle()
+
+        await clock.run(6000)
+
+        expect(await database.connect('observer').read(`games/${joinCode}`)).toBeNull()
+      })
     })
   })
 

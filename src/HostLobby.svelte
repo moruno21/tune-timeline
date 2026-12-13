@@ -1,19 +1,21 @@
 <script lang="ts">
   import type { GameSettingsSummary } from './game-summary'
   import JoinCodePanel from './JoinCodePanel.svelte'
-  import type { LinkedHost, LinkedPlayer } from './linked/linked-game'
+  import type { LinkedPlayer } from './linked/linked-game'
   import PlayerList from './PlayerList.svelte'
 
   let {
-    host,
+    joinCode,
     players,
     settings,
+    onname,
     onstart,
   }: {
-    host: LinkedHost
+    joinCode: string
     players: LinkedPlayer[]
     settings: GameSettingsSummary | undefined
-    onstart: () => void
+    onname: (name: string) => void
+    onstart: (name: string) => void
   } = $props()
 
   let name = $state('')
@@ -22,14 +24,13 @@
   function start(event: SubmitEvent) {
     event.preventDefault()
     if (blank) return
-    void host.setName(name)
-    onstart()
+    onstart(name)
   }
 </script>
 
 <form class="lobby" onsubmit={start}>
   <h1>Partida conectada</h1>
-  <JoinCodePanel joinCode={host.joinCode} />
+  <JoinCodePanel {joinCode} />
   {#if settings !== undefined}
     <section class="settings" aria-labelledby="fixed-settings">
       <h2 id="fixed-settings">Ajustes de esta partida</h2>
@@ -54,7 +55,7 @@
     Tu nombre
     <input
       bind:value={name}
-      onchange={() => !blank && host.setName(name)}
+      onchange={() => !blank && onname(name)}
       maxlength="24"
       autocomplete="nickname"
       enterkeyhint="go"
