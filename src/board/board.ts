@@ -1,11 +1,12 @@
 import type { CategoryColour } from '../game/categories'
 import type { KeyValueStorage, RandomSource } from '../game/dependencies'
+import { loadBoardRecord, saveBoardRecord } from './board-storage'
 
 export type Square = { colour: CategoryColour; marked: boolean; guess?: string }
 
 export type Guess = { status: 'draft' | 'handedIn'; text: string }
 
-const EMPTY_DRAFT: Guess = { status: 'draft', text: '' }
+export const EMPTY_DRAFT: Guess = { status: 'draft', text: '' }
 
 type StoredBoard = { colours: CategoryColour[]; marks: Map<number, string | undefined> }
 
@@ -14,12 +15,11 @@ export type BoardDependencies = {
   random: RandomSource
 }
 
-const BOARD_KEY = 'temazo.board'
 const SIZE = 5
-const SQUARE_COUNT = SIZE * SIZE
+export const SQUARE_COUNT = SIZE * SIZE
 const SQUARES_PER_COLOUR = 5
 const MAX_SAME_COLOUR_PER_LINE = 2
-const COLOURS: readonly CategoryColour[] = ['pink', 'blue', 'yellow', 'green', 'purple']
+export const COLOURS: readonly CategoryColour[] = ['pink', 'blue', 'yellow', 'green', 'purple']
 
 const LINES: readonly (readonly number[])[] = [
   ...range(SIZE).map((row) => range(SIZE).map((column) => row * SIZE + column)),
@@ -42,8 +42,8 @@ export class Board {
   private readonly listeners = new Set<(board: Board) => void>()
 
   constructor(private readonly dependencies: BoardDependencies) {
-    const record = parseStoredRecord(dependencies.storage.get(BOARD_KEY))
-    this.stored = record?.board
+    const record = loadBoardRecord(dependencies.storage)
+    this.stored = record && { colours: record.colours, marks: record.marks }
     this.pendingGuess = record?.guess ?? EMPTY_DRAFT
     if (record?.marking !== undefined) this.openTurnMarkingWith(record.marking)
   }
@@ -188,11 +188,12 @@ export class Board {
   }
 
   private save(): void {
-    if (this.stored !== undefined) {
-      const marks = [...this.stored.marks].sort(([a], [b]) => a - b).map(([index, guess]) => ({ index, guess }))
-      const record = { colours: this.stored.colours, marks, guess: this.pendingGuess, marking: this.openMarkingState }
-      this.dependencies.storage.set(BOARD_KEY, JSON.stringify(record))
-    }
+    if (this.stored !== undefined)
+      saveBoardRecord(this.dependencies.storage, {
+        ...this.stored,
+        guess: this.pendingGuess,
+        marking: this.openMarkingState,
+      })
     this.notify()
   }
 
@@ -201,7 +202,7 @@ export class Board {
   }
 }
 
-type TurnMarkingState = {
+export type TurnMarkingState = {
   colour: CategoryColour
   awaitingGuess?: string
   markedIndex?: number
@@ -300,55 +301,7 @@ function shuffled<T>(items: readonly T[], random: RandomSource): T[] {
   return result
 }
 
-function parseStoredRecord(
-  stored: string | null,
-): { board: StoredBoard; guess: Guess; marking?: TurnMarkingState } | undefined {
-  if (stored === null) return undefined
-  try {
-    const parsed: unknown = JSON.parse(stored)
-    if (typeof parsed !== 'object' || parsed === null || !('colours' in parsed)) return undefined
-    const { colours } = parsed
-    if (!Array.isArray(colours) || colours.length !== SQUARE_COUNT) return undefined
-    if (!colours.every((colour) => COLOURS.includes(colour))) return undefined
-    const marks = 'marks' in parsed && Array.isArray(parsed.marks) ? parsed.marks.flatMap(parseStoredMark) : []
-    const guess = 'guess' in parsed ? parseStoredGuess(parsed.guess) : EMPTY_DRAFT
-    const marking = 'marking' in parsed ? parseStoredMarking(parsed.marking) : undefined
-    return { board: { colours, marks: new Map(marks) }, guess, marking }
-  } catch {
-    return undefined
-  }
-}
-
-function parseStoredMark(stored: unknown): [number, string | undefined][] {
-  if (isSquareIndex(stored)) return [[stored, undefined]]
-  if (typeof stored !== 'object' || stored === null || !('index' in stored) || !isSquareIndex(stored.index)) return []
-  const guess = 'guess' in stored && typeof stored.guess === 'string' ? stored.guess : undefined
-  return [[stored.index, guess]]
-}
-
-function parseStoredGuess(stored: unknown): Guess {
-  if (typeof stored !== 'object' || stored === null || !('status' in stored) || !('text' in stored)) return EMPTY_DRAFT
-  const { status, text } = stored
-  if (typeof text !== 'string') return EMPTY_DRAFT
-  if (status === 'draft') return { status, text }
-  if ((status === 'handedIn' || status === 'accepted') && text.trim() !== '') return { status: 'handedIn', text }
-  return EMPTY_DRAFT
-}
-
-function parseStoredMarking(stored: unknown): TurnMarkingState | undefined {
-  if (typeof stored !== 'object' || stored === null || !('colour' in stored)) return undefined
-  const { colour } = stored
-  if (!COLOURS.includes(colour as CategoryColour)) return undefined
-  const state: TurnMarkingState = {
-    colour: colour as CategoryColour,
-    fromPreviousTurn: 'fromPreviousTurn' in stored && stored.fromPreviousTurn === true,
-  }
-  if ('awaitingGuess' in stored && typeof stored.awaitingGuess === 'string') state.awaitingGuess = stored.awaitingGuess
-  if ('markedIndex' in stored && isSquareIndex(stored.markedIndex)) state.markedIndex = stored.markedIndex
-  return state
-}
-
-function isSquareIndex(value: unknown): value is number {
+export function isSquareIndex(value: unknown): value is number {
   return Number.isInteger(value) && (value as number) >= 0 && (value as number) < SQUARE_COUNT
 }
 
