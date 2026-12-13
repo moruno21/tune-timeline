@@ -3,14 +3,33 @@ import type { RandomSource } from '../game/dependencies'
 import type { Game } from '../game/game'
 import type { GameSettings } from '../game/game-settings'
 import type { LinkedGameStore } from './linked-game-store'
-import { linkedTurnOf, storedTurnOf, type LinkedTurn } from './linked-turn'
+import {
+  bingoCallPath,
+  encodeEnded,
+  encodeGame,
+  encodeGuess,
+  encodePlayer,
+  encodeTurn,
+  endedPath,
+  gamePath,
+  gamesPath,
+  guessPath,
+  parseGame,
+  parseGames,
+  parseGuess,
+  parseTurn,
+  playerPath,
+  turnPath,
+  type LinkedGameSnapshot,
+  type SharedGuess,
+} from './linked-game-database'
+import { linkedTurnOf, type LinkedTurn } from './linked-turn'
 
 const JOIN_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ'
 const JOIN_CODE_LENGTH = 4
 const JOIN_CODE_PATTERN = new RegExp(`^[${JOIN_CODE_ALPHABET}]{${JOIN_CODE_LENGTH}}$`)
 const JOIN_PARAMETER = 'unirse'
 const LINKED_GAME_LIFETIME = 24 * 60 * 60 * 1000
-const GAMES_PATH = 'games'
 
 export type LinkedPlayer = { name: string; host: boolean }
 
@@ -29,34 +48,21 @@ export type RejoinedLinkedGame =
   | { role: 'host'; session: LinkedHost; started: boolean }
   | { role: 'guest'; session: LinkedGuest }
 
-type StoredPlayer = { name?: unknown; bingoCalledAt?: unknown; guess?: unknown }
-
-type StoredGuess = { handedIn: true; text?: string; marked?: true }
-
-type StoredGame = {
-  hostUid: string
-  createdAt?: unknown
-  ended?: unknown
-  turn?: unknown
-  players?: Record<string, StoredPlayer>
-}
-
 export async function hostLinkedGame({ store, random, now }: HostDependencies): Promise<LinkedHost> {
   const createdAt = now()
   await deleteGamesCreatedBefore(store, createdAt - LINKED_GAME_LIFETIME).catch(() => {})
   for (;;) {
     const joinCode = generateJoinCode(random)
-    if (await store.claim(gamePath(joinCode), { hostUid: store.uid, createdAt })) return new LinkedHost(store, joinCode)
+    if (await store.claim(gamePath(joinCode), encodeGame(store.uid, createdAt))) return new LinkedHost(store, joinCode)
   }
 }
 
 async function deleteGamesCreatedBefore(store: LinkedGameStore, cutoff: number): Promise<void> {
-  const games = await store.read(GAMES_PATH)
-  if (typeof games !== 'object' || games === null) return
+  const games = parseGames(await store.read(gamesPath()))
   await Promise.all(
-    Object.entries(games)
-      .filter(([, game]) => isStoredGame(game) && typeof game.createdAt === 'number' && game.createdAt < cutoff)
-      .map(([joinCode]) => store.write(gamePath(joinCode), null)),
+    games
+      .filter(({ game }) => game.createdAt !== undefined && game.createdAt < cutoff)
+      .map(({ joinCode }) => store.write(gamePath(joinCode), null)),
   )
 }
 
@@ -76,7 +82,7 @@ export async function hostIfLinked({
 
 export async function joinLinkedGame({ store, board, joinCode, name }: JoinRequest): Promise<JoinResult> {
   const normalizedCode = normalizeJoinCode(joinCode)
-  if (!JOIN_CODE_PATTERN.test(normalizedCode) || !isStoredGame(await store.read(gamePath(normalizedCode))))
+  if (!JOIN_CODE_PATTERN.test(normalizedCode) || parseGame(await store.read(gamePath(normalizedCode))) === undefined)
     return { outcome: 'unknown-join-code' }
   if (!board.exists) return { outcome: 'needs-board' }
   const guest = new LinkedGuest(store, normalizedCode)
@@ -93,13 +99,15 @@ export async function rejoinLinkedGame({
   role: 'host' | 'guest'
   joinCode: string
 }): Promise<RejoinedLinkedGame | undefined> {
-  const game = await store.read(gamePath(joinCode))
-  if (!isStoredGame(game) || game.ended === true) return undefined
+  const game = parseGame(await store.read(gamePath(joinCode)))
+  if (game === undefined || game.ended) return undefined
   if (role === 'host')
     return game.hostUid === store.uid
-      ? { role, session: new LinkedHost(store, joinCode), started: game.turn !== undefined }
+      ? { role, session: new LinkedHost(store, joinCode), started: game.started }
       : undefined
-  return game.players?.[store.uid] !== undefined ? { role, session: new LinkedGuest(store, joinCode) } : undefined
+  return game.players.some(({ uid }) => uid === store.uid)
+    ? { role, session: new LinkedGuest(store, joinCode) }
+    : undefined
 }
 
 export function joinUrl(appUrl: string, joinCode: string): string {
@@ -123,21 +131,21 @@ abstract class LinkedPlayerSession {
   ) {}
 
   setName(name: string): Promise<void> {
-    return this.store.write(this.ownPlayerPath, { name: name.trim() })
+    return this.store.write(this.ownPlayerPath, encodePlayer(name.trim()))
   }
 
   protected get ownPlayerPath(): string {
-    return `${gamePath(this.joinCode)}/players/${this.store.uid}`
+    return playerPath(this.joinCode, this.store.uid)
   }
 
   subscribePlayers(listener: (players: LinkedPlayer[]) => void): () => void {
     return this.store.subscribe(gamePath(this.joinCode), (game) =>
-      listener(isStoredGame(game) ? playersOf(game).map(({ name, host }) => ({ name, host })) : []),
+      listener(playersOf(parseGame(game)).map(({ name, host }) => ({ name, host }))),
     )
   }
 
   callBingos(board: Board): () => void {
-    const bingoPath = `${gamePath(this.joinCode)}/players/${this.store.uid}/bingoCalledAt`
+    const bingoPath = bingoCallPath(this.joinCode, this.store.uid)
     let bingoLines: Set<string> | undefined
     let called = false
     const stopWatchingBoard = board.subscribe(({ bingoLines: current }) => {
@@ -163,28 +171,30 @@ abstract class LinkedPlayerSession {
   }
 
   shareGuess(board: Board): () => void {
-    const guessPath = `${this.ownPlayerPath}/guess`
+    const ownGuessPath = guessPath(this.joinCode, this.store.uid)
     let turn: LinkedTurn = { phase: 'waiting' }
     let shared: string | undefined
-    let revealed: StoredGuess | undefined
-    let alreadyShared: StoredGuess | undefined
+    let revealed: SharedGuess | undefined
+    let alreadyShared: SharedGuess | undefined
     const share = () => {
       const guess =
-        turn.phase === 'reveal' ? revealedGuessOf(board, revealed ?? alreadyShared) : storedGuessOf(board, turn)
+        turn.phase === 'reveal' ? revealedGuessOf(board, revealed ?? alreadyShared) : handedInGuessOf(board, turn)
       revealed = turn.phase === 'reveal' ? (guess ?? undefined) : undefined
-      const serialized = JSON.stringify(guess)
+      const stored = encodeGuess(guess)
+      const serialized = JSON.stringify(stored)
       if (serialized === shared) return
       shared = serialized
-      this.store.write(guessPath, guess).catch(() => {
+      this.store.write(ownGuessPath, stored).catch(() => {
         if (shared === serialized) shared = undefined
       })
     }
     const stops = [
-      this.store.subscribe(guessPath, (stored) => {
-        alreadyShared = isStoredGuess(stored) && typeof stored.text === 'string' ? stored : undefined
+      this.store.subscribe(ownGuessPath, (stored) => {
+        const guess = parseGuess(stored)
+        alreadyShared = guess?.text !== undefined ? guess : undefined
       }),
       this.store.subscribe(turnPath(this.joinCode), (stored) => {
-        turn = linkedTurnOf(stored)
+        turn = parseTurn(stored)
         share()
       }),
       board.subscribe(share),
@@ -193,12 +203,12 @@ abstract class LinkedPlayerSession {
   }
 
   subscribeGuesses(listener: (guesses: PlayerGuess[]) => void): () => void {
-    return this.store.subscribe(gamePath(this.joinCode), (game) => listener(isStoredGame(game) ? guessesOf(game) : []))
+    return this.store.subscribe(gamePath(this.joinCode), (game) => listener(guessesOf(parseGame(game))))
   }
 
   subscribeBingo(listener: (caller: string | undefined) => void): () => void {
     return this.store.subscribe(gamePath(this.joinCode), (game) =>
-      listener(isStoredGame(game) ? firstBingoCaller(game) : undefined),
+      listener(firstBingoCaller(parseGame(game))),
     )
   }
 }
@@ -207,7 +217,7 @@ export class LinkedHost extends LinkedPlayerSession {
   mirror(game: Pick<Game, 'subscribe' | 'settings'>): () => void {
     let mirrored: string | undefined
     return game.subscribe((turn) => {
-      const stored = storedTurnOf(turn, game.settings.difficulty)
+      const stored = encodeTurn(linkedTurnOf(turn, game.settings.difficulty))
       const serialized = JSON.stringify(stored)
       if (serialized === mirrored) return
       mirrored = serialized
@@ -218,7 +228,7 @@ export class LinkedHost extends LinkedPlayerSession {
   }
 
   async leave(): Promise<void> {
-    await this.store.write(`${gamePath(this.joinCode)}/ended`, true)
+    await this.store.write(endedPath(this.joinCode), encodeEnded())
     await this.store.write(gamePath(this.joinCode), null)
   }
 }
@@ -231,62 +241,46 @@ export class LinkedGuest extends LinkedPlayerSession {
   onEnded(listener: () => void): () => void {
     let ended = false
     return this.store.subscribe(gamePath(this.joinCode), (game) => {
-      if (ended || (isStoredGame(game) && game.ended !== true)) return
+      const parsed = parseGame(game)
+      if (ended || (parsed !== undefined && !parsed.ended)) return
       ended = true
       listener()
     })
   }
 
   subscribeTurn(listener: (turn: LinkedTurn) => void): () => void {
-    return this.store.subscribe(turnPath(this.joinCode), (stored) => listener(linkedTurnOf(stored)))
+    return this.store.subscribe(turnPath(this.joinCode), (stored) => listener(parseTurn(stored)))
   }
 }
 
-function storedGuessOf({ guess }: Board, turn: LinkedTurn): StoredGuess | null {
+function handedInGuessOf({ guess }: Board, turn: LinkedTurn): SharedGuess | null {
   if (turn.phase === 'waiting' || guess.status !== 'handedIn') return null
   return { handedIn: true }
 }
 
-function revealedGuessOf({ guess, turnMark }: Board, previous: StoredGuess | undefined): StoredGuess | null {
+function revealedGuessOf({ guess, turnMark }: Board, previous: SharedGuess | undefined): SharedGuess | null {
   if (guess.status === 'handedIn') return { handedIn: true, text: guess.text }
   const text = turnMark?.guess ?? previous?.text
   if (turnMark !== undefined && text !== undefined) return { handedIn: true, text, marked: true }
   return previous ?? null
 }
 
-function guessesOf(game: StoredGame): PlayerGuess[] {
-  return playersOf(game).map(({ uid, ...player }) => {
-    const guess = game.players?.[uid]?.guess
-    if (!isStoredGuess(guess)) return { ...player, handedIn: false }
-    if (typeof guess.text !== 'string') return { ...player, handedIn: true }
-    return guess.marked === true
-      ? { ...player, handedIn: true, text: guess.text, marked: true }
-      : { ...player, handedIn: true, text: guess.text }
-  })
+function guessesOf(game: LinkedGameSnapshot | undefined): PlayerGuess[] {
+  return playersOf(game).map(({ name, host, guess }) => ({ name, host, handedIn: false, ...guess }))
 }
 
-function isStoredGuess(value: unknown): value is StoredGuess {
-  return typeof value === 'object' && value !== null && (value as StoredGuess).handedIn === true
-}
-
-function playersOf({ hostUid, players = {} }: StoredGame): (LinkedPlayer & { uid: string })[] {
-  return Object.entries(players)
-    .flatMap(([uid, { name }]) =>
-      typeof name === 'string' && name !== '' ? [{ uid, name, host: uid === hostUid }] : [],
-    )
+function playersOf(game: LinkedGameSnapshot | undefined): (LinkedPlayer & { guess?: SharedGuess })[] {
+  return (game?.players ?? [])
+    .flatMap(({ name, host, guess }) => (name !== undefined && name !== '' ? [{ name, host, guess }] : []))
     .sort((first, second) => Number(second.host) - Number(first.host))
 }
 
-function firstBingoCaller({ players = {} }: StoredGame): string | undefined {
-  return Object.entries(players)
-    .flatMap(([uid, { name, bingoCalledAt }]) =>
-      typeof name === 'string' && typeof bingoCalledAt === 'number' ? [{ uid, name, bingoCalledAt }] : [],
+function firstBingoCaller(game: LinkedGameSnapshot | undefined): string | undefined {
+  return (game?.players ?? [])
+    .flatMap(({ uid, name, bingoCalledAt }) =>
+      name !== undefined && bingoCalledAt !== undefined ? [{ uid, name, bingoCalledAt }] : [],
     )
     .sort((first, second) => first.bingoCalledAt - second.bingoCalledAt || first.uid.localeCompare(second.uid))[0]?.name
-}
-
-function isStoredGame(value: unknown): value is StoredGame {
-  return typeof value === 'object' && value !== null && typeof (value as StoredGame).hostUid === 'string'
 }
 
 function generateJoinCode(random: RandomSource): string {
@@ -294,12 +288,4 @@ function generateJoinCode(random: RandomSource): string {
     { length: JOIN_CODE_LENGTH },
     () => JOIN_CODE_ALPHABET[Math.floor(random() * JOIN_CODE_ALPHABET.length)],
   ).join('')
-}
-
-function gamePath(joinCode: string): string {
-  return `${GAMES_PATH}/${joinCode}`
-}
-
-function turnPath(joinCode: string): string {
-  return `${gamePath(joinCode)}/turn`
 }

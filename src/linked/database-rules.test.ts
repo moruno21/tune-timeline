@@ -1,36 +1,54 @@
 import { describe, expect, it } from 'vitest'
 import databaseRules from '../../database.rules.json'
+import { CATEGORIES_BY_DIFFICULTY } from '../game/categories'
+import {
+  bingoCallPath,
+  encodeEnded,
+  encodeGame,
+  encodeGuess,
+  encodePlayer,
+  encodeTurn,
+  endedPath,
+  gamePath,
+  guessPath,
+  playerPath,
+  turnPath,
+} from './linked-game-database'
 
 type RuleNode = { [key: string]: RuleNode | string | boolean }
 
-const GAME = 'games/ABCD'
-const PLAYER = `${GAME}/players/guest-uid`
+const JOIN_CODE = 'ABCD'
+const GUEST_UID = 'guest-uid'
+const PLAYER = playerPath(JOIN_CODE, GUEST_UID)
+const GUESS = guessPath(JOIN_CODE, GUEST_UID)
+const TURN = turnPath(JOIN_CODE)
+const EIGHTIES = CATEGORIES_BY_DIFFICULTY.beginners[0]
 const CARD = { artist: 'Queen', year: 1975, title: 'Bohemian Rhapsody' }
 
 const WRITTEN_SHAPES: { name: string; path: string; value: unknown }[] = [
-  { name: 'the game root', path: GAME, value: { hostUid: 'host-uid', createdAt: 1_700_000_000_000 } },
-  { name: 'the end of the game', path: `${GAME}/ended`, value: true },
-  { name: 'a waiting Turn', path: `${GAME}/turn`, value: { phase: 'waiting' } },
+  { name: 'the game root', path: gamePath(JOIN_CODE), value: encodeGame('host-uid', 1_700_000_000_000) },
+  { name: 'the end of the game', path: endedPath(JOIN_CODE), value: encodeEnded() },
+  { name: 'a waiting Turn', path: TURN, value: encodeTurn({ phase: 'waiting' }) },
   {
     name: 'a roulette Turn',
-    path: `${GAME}/turn`,
-    value: { phase: 'roulette', categoryId: 'eighties', difficulty: 'beginners' },
+    path: TURN,
+    value: encodeTurn({ phase: 'roulette', category: EIGHTIES, difficulty: 'beginners' }),
   },
   {
     name: 'a snippet Turn',
-    path: `${GAME}/turn`,
-    value: { phase: 'snippet', categoryId: 'eighties', difficulty: 'experts' },
+    path: TURN,
+    value: encodeTurn({ phase: 'snippet', category: EIGHTIES, difficulty: 'experts' }),
   },
   {
     name: 'a reveal Turn',
-    path: `${GAME}/turn`,
-    value: { phase: 'reveal', categoryId: 'eighties', difficulty: 'beginners', card: CARD },
+    path: TURN,
+    value: encodeTurn({ phase: 'reveal', category: EIGHTIES, difficulty: 'beginners', card: CARD }),
   },
-  { name: "a player's name", path: PLAYER, value: { name: 'Ana' } },
-  { name: 'a Bingo call', path: `${PLAYER}/bingoCalledAt`, value: 1_700_000_000_000 },
-  { name: 'a handed-in Guess', path: `${PLAYER}/guess`, value: { handedIn: true } },
-  { name: 'a revealed Guess', path: `${PLAYER}/guess`, value: { handedIn: true, text: 'Queen' } },
-  { name: 'a marked Guess', path: `${PLAYER}/guess`, value: { handedIn: true, text: 'Queen', marked: true } },
+  { name: "a player's name", path: PLAYER, value: encodePlayer('Ana') },
+  { name: 'a Bingo call', path: bingoCallPath(JOIN_CODE, GUEST_UID), value: 1_700_000_000_000 },
+  { name: 'a handed-in Guess', path: GUESS, value: encodeGuess({ handedIn: true }) },
+  { name: 'a revealed Guess', path: GUESS, value: encodeGuess({ handedIn: true, text: 'Queen' }) },
+  { name: 'a marked Guess', path: GUESS, value: encodeGuess({ handedIn: true, text: 'Queen', marked: true }) },
 ]
 
 describe('database rules', () => {
@@ -39,13 +57,13 @@ describe('database rules', () => {
   })
 
   it('reject a Guess with a key the app does not write', () => {
-    expect(violationsOf(`${PLAYER}/guess`, { handedIn: true, text: 'Queen', verdict: 'accepted' })).toEqual([
-      `${PLAYER}/guess/verdict is not allowed`,
+    expect(violationsOf(GUESS, { handedIn: true, text: 'Queen', verdict: 'accepted' })).toEqual([
+      `${GUESS}/verdict is not allowed`,
     ])
   })
 
   it('reject a Turn without its required children', () => {
-    expect(violationsOf(`${GAME}/turn`, { categoryId: 'eighties' })).toEqual([`${GAME}/turn is missing phase`])
+    expect(violationsOf(TURN, { categoryId: EIGHTIES.id })).toEqual([`${TURN} is missing phase`])
   })
 })
 
