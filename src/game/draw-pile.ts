@@ -46,6 +46,7 @@ export class DrawPile {
   private importedDeck: (PlayableDeck & Pick<ParsedDeck, 'rejectedRows'>) | undefined
   private readonly listeners = new Set<(state: DrawPileState) => void>()
   private prepared: Promise<NextSong | undefined> | undefined
+  private currentState: DrawPileState | undefined
 
   constructor(private readonly dependencies: DrawPileDependencies) {
     for (const legacyKey of LEGACY_SPOTIFY_ID_KEYS) dependencies.storage.remove(legacyKey)
@@ -56,13 +57,14 @@ export class DrawPile {
   }
 
   get state(): DrawPileState {
-    return {
+    this.currentState ??= {
       decks: this.decks(),
       decades: this.decades(),
       songCount: this.pool().length,
       silentSongs: this.silentSongs(),
       rejectedRows: this.importedDeck?.rejectedRows ?? [],
     }
+    return this.currentState
   }
 
   subscribe(listener: (state: DrawPileState) => void): () => void {
@@ -136,6 +138,7 @@ export class DrawPile {
   }
 
   private notify(): void {
+    this.currentState = undefined
     if (this.listeners.size === 0) return
     const state = this.state
     for (const listener of this.listeners) listener(state)
