@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte'
+  import BackLink from './BackLink.svelte'
   import { cardColour } from './game/card-colour'
   import type { Difficulty } from './game/categories'
   import type { RejectionReason } from './game/deck'
@@ -88,6 +89,8 @@
     settingsNotice = 'Mazo importado eliminado'
   }
 </script>
+
+<BackLink onclick={onclose} />
 
 <section class="settings">
   <h1>Partida</h1>
@@ -186,7 +189,6 @@
       </section>
     </div>
   </details>
-  <button class="button primary done" onclick={onclose}>Listo</button>
 </section>
 
 <style>
@@ -196,7 +198,7 @@
 
   h1 {
     margin: 0;
-    font-size: 2.4rem;
+    font-size: 1.8rem;
   }
 
   h2 {
@@ -335,11 +337,6 @@
 
   .group .notice {
     text-align: left;
-  }
-
-  .done {
-    width: 100%;
-    min-height: 64px;
   }
 
   @media (prefers-reduced-motion: reduce) {

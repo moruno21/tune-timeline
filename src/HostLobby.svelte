@@ -40,7 +40,7 @@
 <style>
   .lobby {
     display: grid;
-    gap: 24px;
+    gap: 16px;
     justify-items: center;
     width: min(100%, 420px);
     text-align: center;
@@ -49,6 +49,10 @@
   h1 {
     margin: 0;
     font-size: 2.2rem;
+  }
+
+  .lobby :global(.qr) {
+    width: min(48vw, 180px);
   }
 
   .name {
