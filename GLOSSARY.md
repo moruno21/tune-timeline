@@ -24,6 +24,10 @@ _Avoid_: Era, period
 One session of play, from starting it on the home screen until players leave it to return there; it plays with the Difficulty, Decks and Decade filter chosen before it started, which cannot change while it lasts. A Song drawn in one Game is not drawn again in the next until the Decks are reshuffled.
 _Avoid_: Partida, session, round, match
 
+**Phone**:
+The device a player plays on. It keeps the player's Board and takes part in at most one Game at a time: as its Host, as a Guest, or as the only phone in a Game that is not linked.
+_Avoid_: Device, client, app, session
+
 **Linked Game**:
 A Game the Host chooses to link before it starts, so other phones can join it with its Join code and every player follows the same Turn on their own phone; after the Reveal every phone shows each player's handed-in Guess. Whether a Game is linked cannot change while it lasts, and a Game that is not linked is played exactly as before.
 _Avoid_: Online game, room, lobby, sala
