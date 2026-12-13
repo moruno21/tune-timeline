@@ -3,7 +3,7 @@ import type { IncludedDeck, RejectedRow, Song } from './deck'
 import type { Clock, HttpTransport, KeyValueStorage, RandomSource } from './dependencies'
 import { createDrawPile, type Card, type DecadeChoice, type DeckChoice, type DrawPile } from './draw-pile'
 
-export { IMPORTED_DECK_ID, type Card, type DecadeChoice, type DeckChoice } from './draw-pile'
+export type { Card } from './draw-pile'
 
 export type Playback = 'running' | 'paused' | 'ended'
 

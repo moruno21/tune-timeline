@@ -1,4 +1,4 @@
-import type { DecadeChoice } from './game/game'
+import type { DecadeChoice } from './game/draw-pile'
 
 export function summarizeDecks(names: string[]): string {
   if (names.length === 0) return 'Ninguno'
