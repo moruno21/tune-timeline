@@ -303,7 +303,9 @@
   }
 
   const hasTopBar = $derived(guest !== undefined || turn.phase !== 'idle' || (host !== undefined && !joinOpen))
-  const hasBackLink = $derived(guest === undefined && turn.phase === 'idle' && (settingsOpen || boardOpen))
+  const hasBackLink = $derived(
+    guest === undefined && !joinOpen && host === undefined && turn.phase === 'idle' && (settingsOpen || boardOpen),
+  )
 
   function startTurn() {
     unlockAudio()
