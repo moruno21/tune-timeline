@@ -13,7 +13,7 @@
   } from './browser-dependencies'
   import { CATEGORIES_BY_DIFFICULTY, categoryColour } from './game/categories'
   import { createDrawPile } from './game/draw-pile'
-  import { createGame, type Turn } from './game/game'
+  import { startGame as startSessionGame, type Game, type Turn } from './game/game'
   import { snapshotSettings, type GameSettings } from './game/game-settings'
   import { INCLUDED_DECKS } from './game/included-decks'
   import { createPreferences } from './game/preferences'
@@ -52,13 +52,14 @@
     random: mathRandom,
   }
   const drawPile = createDrawPile(phoneDependencies)
-  const game = createGame({ ...phoneDependencies, clock: realClock }, drawPile)
   const preferences = createPreferences({ storage: localStorageStorage })
 
   const board = createBoard({ storage: localStorageStorage, random: mathRandom })
 
   let audio: HTMLAudioElement
-  let turn = $state<Turn>(game.turn)
+  let game = $state<Game>()
+  let turn = $state<Turn>()
+  let stopFollowingGame: (() => void) | undefined
   let settingsOpen = $state(false)
   let boardOpen = $state(false)
   let boardSquares = $state<Square[]>(board.squares)
@@ -69,7 +70,6 @@
   let markedThisTurn = $state(board.turnMark !== undefined)
   let bingoCelebrations = $state(0)
   let host = $state<LinkedHost>()
-  let hostedSettings: GameSettings | undefined
   let hostStarted = $state(false)
   let startingGame = false
   let hostingFailed = $state(false)
@@ -88,14 +88,7 @@
   let startedTake: { snippetUrl: string; take: number } | undefined
   let turnMarkingView = $state<TurnBoardMarking | undefined>()
 
-  const unsubscribe = game.subscribe((next) => {
-    if (startsNewTurn(turn.phase, next.phase)) scrollToTop()
-    turn = next
-    hideSongFromSystem()
-    syncAudio(next)
-    syncTurnMarking(next)
-  })
-  onDestroy(unsubscribe)
+  onDestroy(() => stopFollowingGame?.())
   onDestroy(
     board.subscribe((current) => {
       boardSquares = current.squares
@@ -116,7 +109,8 @@
   void resumeLinkedGame({ storage: localStorageStorage, connect: connectLinkedGameStore })
     .then((resumed) => {
       if (host !== undefined || guest !== undefined) return
-      if (resumed?.role === 'host') hostedLinkedGame(resumed.session, resumed.started)
+      if (resumed?.role === 'host')
+        hostedLinkedGame(resumed.session, { ...snapshotSettings(preferences, drawPile), linked: true }, resumed.started)
       if (resumed?.role === 'guest') joinedAsGuest(resumed.session)
     })
     .catch(() => {})
@@ -156,12 +150,8 @@
     try {
       const settings = snapshotSettings(preferences, drawPile)
       const linkedHost = await hostIfLinked({ settings, connect: connectLinkedGameStore, random: mathRandom, now: Date.now })
-      if (linkedHost === undefined) {
-        void game.start(settings)
-        return
-      }
-      hostedSettings = settings
-      hostedLinkedGame(linkedHost)
+      if (linkedHost !== undefined) hostedLinkedGame(linkedHost, settings)
+      else followGame(settings)
     } catch {
       hostingFailed = true
     } finally {
@@ -169,31 +159,54 @@
     }
   }
 
-  function hostedLinkedGame(linkedHost: LinkedHost, started = false) {
+  function followGame(settings: GameSettings) {
+    stopFollowingGame?.()
+    game = startSessionGame(settings, drawPile, { random: mathRandom, clock: realClock })
+    stopFollowingGame = game?.subscribe((next) => {
+      if (startsNewTurn(turn?.phase ?? 'lobby', next.phase)) scrollToTop()
+      turn = next
+      hideSongFromSystem()
+      syncAudio(next)
+      syncTurnMarking(next)
+    })
+  }
+
+  function dropGame() {
+    game?.leave()
+    stopFollowingGame?.()
+    stopFollowingGame = undefined
+    game = undefined
+    turn = undefined
+    startedTake = undefined
+    audio?.pause()
+  }
+
+  function hostedLinkedGame(linkedHost: LinkedHost, settings: GameSettings, started = false) {
     host = linkedHost
     hostStarted = started
     rememberLinkedSession(localStorageStorage, linkedHost)
     followPlayers(linkedHost)
+    followGame(settings)
   }
 
   function startHostedGame() {
+    if (game === undefined) return
     hostStarted = true
     stopMirroring?.()
     stopMirroring = host?.mirror(game)
     unlockAudio()
-    void game.start(hostedSettings ?? snapshotSettings(preferences, drawPile))
+    void game.nextSong()
   }
 
   function leaveGame() {
     board.turnMarking?.close()
-    game.leave()
+    dropGame()
     stopMirroring?.()
     stopMirroring = undefined
     if (host !== undefined) forgetLinkedSession(localStorageStorage)
     followPlayers(undefined)
     void host?.leave().catch(() => {})
     host = undefined
-    hostedSettings = undefined
   }
 
   function joinedAsGuest(joined: LinkedGuest) {
@@ -264,7 +277,7 @@
   function syncAudio(next: Turn) {
     if (next.phase !== 'playing') {
       startedTake = undefined
-      if (next.phase === 'revealed' || next.phase === 'idle') audio?.pause()
+      if (next.phase === 'revealed') audio?.pause()
       return
     }
     if (next.playback === 'paused') {
@@ -301,12 +314,13 @@
     onhandin: () => board.handInGuess(),
   }
 
-  const hasTopBar = $derived(guest !== undefined || turn.phase !== 'idle' || (host !== undefined && !joinOpen))
+  const playingTurn = $derived(turn !== undefined && turn.phase !== 'lobby')
+  const hasTopBar = $derived(guest !== undefined || playingTurn || (host !== undefined && !joinOpen))
   const hasBackLink = $derived(
-    guest === undefined && !joinOpen && host === undefined && turn.phase === 'idle' && (settingsOpen || boardOpen),
+    guest === undefined && !joinOpen && host === undefined && game === undefined && (settingsOpen || boardOpen),
   )
 
-  const turnStage = $derived(localTurnStage(turn))
+  const turnStage = $derived(turn === undefined ? undefined : localTurnStage(turn))
   const guestStage = $derived(guestTurnStage(linkedTurn))
 
   function localTurnStage(current: Turn): TurnStageView | undefined {
@@ -314,7 +328,7 @@
       case 'spinning':
         return {
           phase: 'roulette',
-          categories: CATEGORIES_BY_DIFFICULTY[game.settings?.difficulty ?? 'beginners'],
+          categories: CATEGORIES_BY_DIFFICULTY[game?.settings.difficulty ?? 'beginners'],
           category: current.category,
         }
       case 'countdown':
@@ -326,9 +340,9 @@
           playing: current.playback === 'running',
           controls: {
             playback: current.playback,
-            onreplay: () => game.replay(),
-            onpause: () => game.pause(),
-            onresume: () => game.resume(),
+            onreplay: () => game?.replay(),
+            onpause: () => game?.pause(),
+            onresume: () => game?.resume(),
           },
         }
       case 'revealed':
@@ -351,10 +365,10 @@
     }
   }
 
-  const turnActionBar = $derived(localTurnActionBar(turn))
+  const turnActionBar = $derived(turn === undefined ? {} : localTurnActionBar(turn))
 
   function localTurnActionBar(current: Turn): TurnActionBar {
-    if (current.phase === 'playing') return { action: { label: 'Ver carta', onclick: () => game.reveal() } }
+    if (current.phase === 'playing') return { action: { label: 'Ver carta', onclick: () => game?.reveal() } }
     if (current.phase === 'revealed') return { action: { label: 'Siguiente canción', onclick: startTurn } }
     return {}
   }
@@ -366,7 +380,7 @@
 
   function startTurn() {
     unlockAudio()
-    void game.nextSong()
+    void game?.nextSong()
   }
 </script>
 
@@ -411,15 +425,15 @@
     />
   {:else if host !== undefined && !hostStarted}
     <HostLobby {host} players={linkedPlayers} onstart={startHostedGame} />
-  {:else if host !== undefined && turn.phase === 'idle'}
+  {:else if host !== undefined && !playingTurn}
     <section class="guest">
       <p class="pill">Partida {host.joinCode}</p>
       <p class="status">Partida recuperada</p>
       <button class="button primary" onclick={startHostedGame}>Siguiente canción</button>
     </section>
-  {:else if turn.phase === 'idle' && settingsOpen}
+  {:else if game === undefined && settingsOpen}
     <SettingsScreen {drawPile} {preferences} onclose={() => (settingsOpen = false)} />
-  {:else if turn.phase === 'idle' && boardOpen}
+  {:else if game === undefined && boardOpen}
     <BoardScreen
       squares={boardSquares}
       {bingoLines}
@@ -428,7 +442,7 @@
       newBoard={{ confirm: startingNewBoardLosesMarks, onstartnew: () => board.startNew() }}
       onclose={() => (boardOpen = false)}
     />
-  {:else if turn.phase === 'idle'}
+  {:else if game === undefined}
     <HomeScreen
       {drawPile}
       {preferences}
@@ -440,14 +454,14 @@
     {#if hostingFailed}
       <p class="notice" role="alert">No se pudo crear la partida conectada. Inténtalo de nuevo.</p>
     {/if}
-  {:else if turn.phase === 'exhausted'}
+  {:else if turn?.phase === 'exhausted'}
     <section class="exhausted">
       <p class="status">¡Se acabaron los temazos!</p>
       <div class="controls">
-        <button class="button primary" onclick={() => game.reshuffle()}>Barajar de nuevo</button>
+        <button class="button primary" onclick={() => game?.reshuffle()}>Barajar de nuevo</button>
       </div>
     </section>
-  {:else if turn.phase === 'offline'}
+  {:else if turn?.phase === 'offline'}
     <section class="offline">
       <p class="status">Necesitas conexión para escuchar los temazos</p>
       <div class="controls">
@@ -456,7 +470,7 @@
     </section>
   {:else if turnStage !== undefined}
     <TurnLayout stage={turnStage} actionBar={turnActionBar}>
-      {@render turnBody(turn.phase === 'revealed', host !== undefined)}
+      {@render turnBody(turn?.phase === 'revealed', host !== undefined)}
     </TurnLayout>
   {/if}
   {#if !linkedConnected && (guest !== undefined || host !== undefined)}
@@ -469,19 +483,19 @@
     <div class="top-bar">
       {#if guest !== undefined}
         <button class="link" onclick={leaveAsGuest}>← Salir</button>
-      {:else if turn.phase !== 'idle'}
-        <LeaveGame confirm={turn.phase !== 'exhausted' && turn.phase !== 'offline'} onleave={leaveGame} />
+      {:else if playingTurn}
+        <LeaveGame confirm={turn?.phase !== 'exhausted' && turn?.phase !== 'offline'} onleave={leaveGame} />
       {:else}
         <button class="link" onclick={leaveGame}>← Salir</button>
       {/if}
       <div class="top-bar-end">
-        {#if host !== undefined && turn.phase !== 'idle'}
+        {#if host !== undefined && playingTurn}
           <ShowJoinCode joinCode={host.joinCode} players={linkedPlayers} />
         {/if}
       </div>
     </div>
   {/if}
-  <audio bind:this={audio} preload="auto" onended={() => game.snippetEnded()}></audio>
+  <audio bind:this={audio} preload="auto" onended={() => game?.snippetEnded()}></audio>
 </main>
 
 <style>

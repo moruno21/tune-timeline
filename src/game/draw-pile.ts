@@ -18,6 +18,8 @@ export type DrawPileState = {
   rejectedRows: RejectedRow[]
 }
 
+export type DrawSelection = { selectedDeckIds: readonly string[]; allowedDecades: readonly number[] }
+
 export type NextSong = { kind: 'song'; song: Song; snippetUrl: string } | { kind: 'exhausted' }
 
 export type DrawPileDependencies = {
@@ -45,7 +47,7 @@ export class DrawPile {
   private readonly includedDecks: PlayableDeck[]
   private importedDeck: (PlayableDeck & Pick<ParsedDeck, 'rejectedRows'>) | undefined
   private readonly listeners = new Set<(state: DrawPileState) => void>()
-  private prepared: Promise<NextSong | undefined> | undefined
+  private prepared: { selectionKey: string; next: Promise<NextSong | undefined> } | undefined
   private currentState: DrawPileState | undefined
 
   constructor(private readonly dependencies: DrawPileDependencies) {
@@ -60,7 +62,7 @@ export class DrawPile {
     this.currentState ??= {
       decks: this.decks(),
       decades: this.decades(),
-      songCount: this.pool().length,
+      songCount: this.pool(this.liveSelection()).length,
       silentSongs: this.silentSongs(),
       rejectedRows: this.importedDeck?.rejectedRows ?? [],
     }
@@ -102,37 +104,43 @@ export class DrawPile {
     this.setDeckSelected(IMPORTED_DECK_ID, true)
   }
 
-  reshuffle(): void {
-    const poolIds = this.poolIds()
+  reshuffle(selection = this.liveSelection()): void {
+    const poolIds = this.poolIds(selection)
     this.saveDrawOrder({ deck: poolIds, remaining: this.shuffled(poolIds) })
-    this.prepareNext()
+    this.prepareNext(selection)
   }
 
-  hasNextSong(): boolean {
-    return this.playableIds().length > 0
+  songCount(selection = this.liveSelection()): number {
+    return this.pool(selection).length
   }
 
-  takeNext(): Promise<NextSong | undefined> {
-    const next = this.prepared ?? this.prepareNext()
+  hasNextSong(selection = this.liveSelection()): boolean {
+    return this.playableIds(selection).length > 0
+  }
+
+  takeNext(selection = this.liveSelection()): Promise<NextSong | undefined> {
+    const prepared = this.prepared?.selectionKey === selectionKeyOf(selection) ? this.prepared.next : undefined
+    const next = prepared ?? this.prepareNext(selection)
     this.prepared = undefined
     return next
   }
 
-  markDrawn(songId: string): void {
-    const { deck, remaining } = this.loadDrawOrder()
+  markDrawn(songId: string, selection = this.liveSelection()): void {
+    const { deck, remaining } = this.loadDrawOrder(selection)
     this.saveDrawOrder({ deck, remaining: remaining.filter((remainingId) => remainingId !== songId) })
   }
 
-  prepareNext(): Promise<NextSong | undefined> {
-    const next = this.resolveNext().catch(() => undefined)
-    this.prepared = next
+  prepareNext(selection = this.liveSelection()): Promise<NextSong | undefined> {
+    const next = this.resolveNext(selection).catch(() => undefined)
+    this.prepared = { selectionKey: selectionKeyOf(selection), next }
     void next.then((resolved) => {
-      if (!resolved && this.prepared === next) this.prepared = undefined
+      if (!resolved && this.prepared?.next === next) this.prepared = undefined
     })
     return next
   }
 
   private settingsChanged(): void {
+    this.currentState = undefined
     this.prepareNext()
     this.notify()
   }
@@ -144,9 +152,9 @@ export class DrawPile {
     for (const listener of this.listeners) listener(state)
   }
 
-  private async resolveNext(): Promise<NextSong> {
+  private async resolveNext(selection: DrawSelection): Promise<NextSong> {
     for (;;) {
-      const song = this.peekSong()
+      const song = this.peekSong(selection)
       if (!song) return { kind: 'exhausted' }
       const snippetUrl = await findSnippetUrl(song, this.dependencies.transport, this.dependencies.storage)
       if (snippetUrl) return { kind: 'song', song, snippetUrl }
@@ -198,41 +206,49 @@ export class DrawPile {
     return uniqueSongs(this.allDecks().flatMap(({ songs }) => songs))
   }
 
-  private pool(): Song[] {
-    const disallowedDecades = this.loadDisallowedDecades()
-    return this.selectedSongs().filter(({ year }) => !disallowedDecades.includes(decadeOf(year)))
+  private liveSelection(): DrawSelection {
+    const { decks, decades } = this.currentState ?? { decks: this.decks(), decades: this.decades() }
+    return {
+      selectedDeckIds: decks.filter(({ selected }) => selected).map(({ id }) => id),
+      allowedDecades: decades.filter(({ allowed }) => allowed).map(({ decade }) => decade),
+    }
   }
 
-  private selectedSongs(): Song[] {
-    const deselectedIds = this.loadDeselectedDeckIds()
-    return uniqueSongs(this.allDecks().filter(({ id }) => !deselectedIds.includes(id)).flatMap(({ songs }) => songs))
+  private pool(selection: DrawSelection): Song[] {
+    const { selectedDeckIds, allowedDecades } = selection
+    const selectedSongs = uniqueSongs(
+      this.allDecks()
+        .filter(({ id }) => selectedDeckIds.includes(id))
+        .flatMap(({ songs }) => songs),
+    )
+    return selectedSongs.filter(({ year }) => allowedDecades.includes(decadeOf(year)))
   }
 
   private loadDisallowedDecades(): number[] {
     return parseDecades(this.dependencies.storage.get(DISALLOWED_DECADES_KEY)) ?? []
   }
 
-  private poolIds(): string[] {
-    return this.pool().map((song) => song.id)
+  private poolIds(selection: DrawSelection): string[] {
+    return this.pool(selection).map((song) => song.id)
   }
 
   private loadDeselectedDeckIds(): string[] {
     return parseIds(this.dependencies.storage.get(DESELECTED_DECKS_KEY)) ?? []
   }
 
-  private peekSong(): Song | undefined {
-    const [nextId] = this.playableIds()
-    return nextId === undefined ? undefined : songsByIdOf(this.pool()).get(nextId)
+  private peekSong(selection: DrawSelection): Song | undefined {
+    const [nextId] = this.playableIds(selection)
+    return nextId === undefined ? undefined : songsByIdOf(this.pool(selection)).get(nextId)
   }
 
-  private playableIds(): string[] {
-    const poolIds = new Set(this.poolIds())
+  private playableIds(selection: DrawSelection): string[] {
+    const poolIds = new Set(this.poolIds(selection))
     const silentIds = new Set(this.loadSilentIds())
-    return this.loadDrawOrder().remaining.filter((songId) => poolIds.has(songId) && !silentIds.has(songId))
+    return this.loadDrawOrder(selection).remaining.filter((songId) => poolIds.has(songId) && !silentIds.has(songId))
   }
 
-  private loadDrawOrder(): StoredDrawOrder {
-    const poolIds = this.poolIds()
+  private loadDrawOrder(selection: DrawSelection): StoredDrawOrder {
+    const poolIds = this.poolIds(selection)
     const stored = parseDrawOrder(this.dependencies.storage.get(DRAW_ORDER_KEY))
     if (!stored) {
       const fresh = { deck: poolIds, remaining: this.shuffled(poolIds) }
@@ -260,6 +276,10 @@ export class DrawPile {
     while (pool.length > 0) shuffled.push(...pool.splice(Math.floor(this.dependencies.random() * pool.length), 1))
     return shuffled
   }
+}
+
+function selectionKeyOf({ selectedDeckIds, allowedDecades }: DrawSelection): string {
+  return JSON.stringify([[...selectedDeckIds].sort(), [...allowedDecades].sort((a, b) => a - b)])
 }
 
 function decadeOf(year: number): number {

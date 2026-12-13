@@ -1,7 +1,9 @@
 import type { IncludedDeck } from './deck'
 import type { Clock, HttpTransport, KeyValueStorage, RandomSource } from './dependencies'
-import type { Game } from './game'
-import type { GameSettings } from './game-settings'
+import { createDrawPile, type DrawPile, type DrawPileDependencies } from './draw-pile'
+import { startGame, type Game, type GameDependencies } from './game'
+import { snapshotSettings, type GameSettings } from './game-settings'
+import { createPreferences, type PreferencesState } from './preferences'
 
 export class FakeTransport implements HttpTransport {
   private readonly responses = new Map<string, unknown>()
@@ -91,5 +93,15 @@ export const singleIncludedDeck = (csv: string): IncludedDeck[] => [{ id: 'deck'
 export const gameSettings = (overrides: Partial<GameSettings> = {}): GameSettings =>
   Object.freeze({ difficulty: 'beginners', linked: false, selectedDeckIds: [], allowedDecades: [], ...overrides })
 
-export const pressNextSong = (game: Pick<Game, 'turn' | 'start' | 'nextSong'>, settings = gameSettings()): Promise<void> =>
-  game.turn.phase === 'idle' ? game.start(settings) : game.nextSong()
+export function startPhoneGame(
+  dependencies: DrawPileDependencies & GameDependencies,
+  preferenceChanges: Partial<PreferencesState> = {},
+  drawPile: DrawPile = createDrawPile(dependencies),
+): Game {
+  const preferences = createPreferences(dependencies)
+  if (preferenceChanges.difficulty !== undefined) preferences.setDifficulty(preferenceChanges.difficulty)
+  if (preferenceChanges.linked !== undefined) preferences.setLinked(preferenceChanges.linked)
+  const game = startGame(snapshotSettings(preferences, drawPile), drawPile, dependencies)
+  if (game === undefined) throw new Error('The Draw pile allows no Song to start a Game')
+  return game
+}

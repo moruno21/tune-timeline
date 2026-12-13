@@ -603,6 +603,20 @@ describe('Included Decks', () => {
     expect((await drawUntilExhausted(drawPile)).sort()).toEqual(['Song A', 'Song B', 'Song C'])
   })
 
+  it('prepares the next Song of the new selection as soon as a Deck is deselected', async () => {
+    const { drawPile, transport } = setupThreeDecks(new InMemoryStorage(), fixedRandom(0.99))
+    drawPile.subscribe(() => {})
+    await settle()
+    drawPile.setDeckSelected('latin', false)
+    await settle()
+    const requestsBeforeTaking = transport.requests.length
+
+    const next = await drawPile.takeNext()
+
+    expect(next?.kind === 'song' ? next.song.title : undefined).not.toBe('Song D')
+    expect(transport.requests).toHaveLength(requestsBeforeTaking)
+  })
+
   it('reshuffles exactly the current selection on "Barajar de nuevo" once it is exhausted', async () => {
     const { drawPile } = setupThreeDecks()
     drawPile.setDeckSelected('pop', false)

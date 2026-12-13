@@ -1,7 +1,7 @@
 import { CATEGORIES_BY_DIFFICULTY, type Category } from './categories'
-import type { IncludedDeck, RejectedRow, Song } from './deck'
-import type { Clock, HttpTransport, KeyValueStorage, RandomSource } from './dependencies'
-import { createDrawPile, type Card, type DecadeChoice, type DeckChoice, type DrawPile } from './draw-pile'
+import type { Song } from './deck'
+import type { Clock, RandomSource } from './dependencies'
+import type { Card, DrawPile } from './draw-pile'
 import type { GameSettings } from './game-settings'
 
 export type { Card } from './draw-pile'
@@ -9,7 +9,7 @@ export type { Card } from './draw-pile'
 export type Playback = 'running' | 'paused' | 'ended'
 
 export type Turn =
-  | { phase: 'idle' }
+  | { phase: 'lobby' }
   | { phase: 'spinning'; category: Category }
   | { phase: 'countdown'; category: Category }
   | { phase: 'playing'; category: Category; snippetUrl: string; playback: Playback; take: number }
@@ -18,9 +18,6 @@ export type Turn =
   | { phase: 'offline' }
 
 export type GameDependencies = {
-  includedDecks: IncludedDeck[]
-  transport: HttpTransport
-  storage: KeyValueStorage
   random: RandomSource
   clock: Clock
 }
@@ -28,56 +25,28 @@ export type GameDependencies = {
 const SPIN_MILLISECONDS = 3000
 const COUNTDOWN_MILLISECONDS = 3000
 
-export function createGame(dependencies: GameDependencies, drawPile: DrawPile = createDrawPile(dependencies)): Game {
-  return new Game(dependencies, drawPile)
+export function startGame(settings: GameSettings, drawPile: DrawPile, dependencies: GameDependencies): Game | undefined {
+  if (drawPile.songCount(settings) === 0) return undefined
+  const game = new Game(settings, drawPile, dependencies)
+  if (!settings.linked) void game.nextSong()
+  return game
 }
 
 export class Game {
-  private currentTurn: Turn = { phase: 'idle' }
+  private currentTurn: Turn = { phase: 'lobby' }
   private currentSong: Song | undefined
-  private currentSettings: GameSettings | undefined
   private readonly listeners = new Set<(turn: Turn) => void>()
   private turnsStarted = 0
+  private left = false
 
   constructor(
-    private readonly dependencies: GameDependencies,
+    readonly settings: GameSettings,
     private readonly drawPile: DrawPile,
+    private readonly dependencies: GameDependencies,
   ) {}
-
-  get rejectedRows(): RejectedRow[] {
-    return this.drawPile.state.rejectedRows
-  }
-
-  get decks(): DeckChoice[] {
-    return this.drawPile.state.decks.map(({ id, name, selected }) => ({ id, name, selected }))
-  }
-
-  setDeckSelected(deckId: string, selected: boolean): void {
-    this.drawPile.setDeckSelected(deckId, selected)
-  }
-
-  get decades(): DecadeChoice[] {
-    return this.drawPile.state.decades
-  }
-
-  setDecadeAllowed(decade: number, allowed: boolean): void {
-    this.drawPile.setDecadeAllowed(decade, allowed)
-  }
-
-  get allowedSongCount(): number {
-    return this.drawPile.state.songCount
-  }
 
   get turn(): Turn {
     return this.currentTurn
-  }
-
-  get settings(): GameSettings | undefined {
-    return this.currentSettings
-  }
-
-  get silentSongs(): Card[] {
-    return this.drawPile.state.silentSongs
   }
 
   subscribe(listener: (turn: Turn) => void): () => void {
@@ -86,28 +55,22 @@ export class Game {
     return () => this.listeners.delete(listener)
   }
 
-  async start(settings: GameSettings): Promise<void> {
-    if (this.currentTurn.phase !== 'idle') return
-    await this.startTurn(settings)
-  }
-
   async nextSong(): Promise<void> {
     const { phase } = this.currentTurn
-    if (phase === 'idle' || phase === 'spinning' || phase === 'countdown' || phase === 'exhausted') return
-    await this.startTurn(this.currentSettings)
+    if (phase === 'spinning' || phase === 'countdown' || phase === 'exhausted') return
+    await this.startTurn()
   }
 
-  private async startTurn(settings: GameSettings | undefined): Promise<void> {
-    if (settings === undefined || this.allowedSongCount === 0) return
-    this.currentSettings = settings
-    if (!this.drawPile.hasNextSong()) {
+  private async startTurn(): Promise<void> {
+    if (this.left) return
+    if (!this.drawPile.hasNextSong(this.settings)) {
       this.update({ phase: 'exhausted' })
       return
     }
     const turnNumber = ++this.turnsStarted
-    const category = this.pickCategory(settings)
+    const category = this.pickCategory()
     this.update({ phase: 'spinning', category })
-    const pendingNext = this.drawPile.takeNext()
+    const pendingNext = this.drawPile.takeNext(this.settings)
     await this.dependencies.clock.wait(SPIN_MILLISECONDS)
     if (turnNumber !== this.turnsStarted) return
     this.update({ phase: 'countdown', category })
@@ -125,8 +88,8 @@ export class Game {
     this.update({ phase: 'playing', category, snippetUrl: next.snippetUrl, playback: 'running', take: 1 })
   }
 
-  private pickCategory({ difficulty }: GameSettings): Category {
-    const categories = CATEGORIES_BY_DIFFICULTY[difficulty]
+  private pickCategory(): Category {
+    const categories = CATEGORIES_BY_DIFFICULTY[this.settings.difficulty]
     return categories[Math.floor(this.dependencies.random() * categories.length)]
   }
 
@@ -146,35 +109,22 @@ export class Game {
   }
 
   reveal(): void {
-    if (this.currentTurn.phase !== 'playing' || !this.currentSong) return
+    if (this.left || this.currentTurn.phase !== 'playing' || !this.currentSong) return
     const { id, artist, year, title } = this.currentSong
-    this.drawPile.markDrawn(id)
+    this.drawPile.markDrawn(id, this.settings)
     this.update({ phase: 'revealed', category: this.currentTurn.category, card: { artist, year, title } })
-    this.drawPile.prepareNext()
+    this.drawPile.prepareNext(this.settings)
   }
 
   leave(): void {
-    if (this.currentTurn.phase === 'idle') return
+    this.left = true
     this.turnsStarted++
-    this.currentSettings = undefined
-    this.update({ phase: 'idle' })
   }
 
   async reshuffle(): Promise<void> {
-    this.drawPile.reshuffle()
-    if (this.currentTurn.phase === 'exhausted') await this.startTurn(this.currentSettings)
-  }
-
-  importDeck(deckCsv: string, fileName: string): boolean {
-    if (!this.drawPile.importDeck(deckCsv, fileName)) return false
-    if (this.currentTurn.phase !== 'exhausted') return true
-    this.currentSettings = undefined
-    this.update({ phase: 'idle' })
-    return true
-  }
-
-  removeImportedDeck(): void {
-    this.drawPile.removeImportedDeck()
+    if (this.left || this.currentTurn.phase !== 'exhausted') return
+    this.drawPile.reshuffle(this.settings)
+    await this.startTurn()
   }
 
   snippetEnded(): void {
@@ -183,6 +133,7 @@ export class Game {
   }
 
   private update(turn: Turn): void {
+    if (this.left) return
     this.currentTurn = turn
     for (const listener of this.listeners) listener(turn)
   }

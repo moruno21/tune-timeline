@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { createBoard } from '../board/board'
-import { FakeClock, FakeTransport, InMemoryStorage, fixedRandom, singleIncludedDeck } from '../game/fakes'
-import { createGame } from '../game/game'
+import { FakeClock, FakeTransport, InMemoryStorage, fixedRandom, singleIncludedDeck, startPhoneGame } from '../game/fakes'
 import { InMemoryLinkedGameDatabase } from './in-memory-linked-game-store'
 import { hostLinkedGame, joinLinkedGame, type JoinResult, type LinkedGuest, type LinkedPlayer } from './linked-game'
 import { forgetLinkedSession, rememberLinkedSession, resumeLinkedGame } from './linked-resume'
+
+const SONG_DECK_CSV = `type,url,top,center,bottom
+song,https://open.spotify.com/track/4u7EnebtmKWzUH433cf5Qv,Bohemian Rhapsody,1975,Queen`
 
 function joinedGuest(result: JoinResult): LinkedGuest {
   if (result.outcome !== 'joined') throw new Error(`Expected to join, got ${result.outcome}`)
@@ -54,13 +56,16 @@ describe('Resuming a Linked Game after a reload', () => {
 
   it('tells a resumed Host its Linked Game had already started', async () => {
     const { database, host, hostStorage } = await table()
-    const game = createGame({
-      includedDecks: singleIncludedDeck(''),
-      transport: new FakeTransport(),
-      storage: new InMemoryStorage(),
-      random: fixedRandom(0),
-      clock: new FakeClock(),
-    })
+    const game = startPhoneGame(
+      {
+        includedDecks: singleIncludedDeck(SONG_DECK_CSV),
+        transport: new FakeTransport(),
+        storage: new InMemoryStorage(),
+        random: fixedRandom(0),
+        clock: new FakeClock(),
+      },
+      { linked: true },
+    )
     host.mirror(game)
 
     const resumed = await resumeLinkedGame({ storage: hostStorage, connect: async () => database.connect('host-uid') })

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { FakeClock, FakeTransport, InMemoryStorage, fixedRandom, singleIncludedDeck, pressNextSong } from './fakes'
+import { createDrawPile } from './draw-pile'
+import { FakeClock, FakeTransport, InMemoryStorage, fixedRandom, singleIncludedDeck, startPhoneGame } from './fakes'
 import itunesBohemianRhapsody from './fixtures/itunes-search-queen-bohemian-rhapsody.json'
 import itunesBohemianRhapsodyLookup from './fixtures/itunes-lookup-queen-bohemian-rhapsody.json'
 import deezerSoberTrack from './fixtures/deezer-track-tool-sober.json'
@@ -10,7 +11,6 @@ import itunesLayla from './fixtures/itunes-search-eric-clapton-layla.json'
 import itunesDespacito from './fixtures/itunes-search-luis-fonsi-despacito.json'
 import itunesMalamente from './fixtures/itunes-search-rosalia-malamente.json'
 import itunesSober from './fixtures/itunes-search-tool-sober.json'
-import { createGame } from './game'
 
 type ItunesFixture = { results: { trackId: number; previewUrl?: string }[] }
 
@@ -31,11 +31,11 @@ const deckOf = (title: string, year: number, artist: string, spotifyId = '4u7Ene
 
 async function playOneTurn(deckCsv: string, transport: FakeTransport, storage = new InMemoryStorage()) {
   const clock = new FakeClock()
-  const game = createGame({ includedDecks: singleIncludedDeck(deckCsv), transport, storage, random: fixedRandom(0), clock })
-  game.reshuffle()
-  const turnStarted = pressNextSong(game)
+  const dependencies = { includedDecks: singleIncludedDeck(deckCsv), transport, storage, random: fixedRandom(0), clock }
+  const drawPile = createDrawPile(dependencies)
+  drawPile.reshuffle()
+  const game = startPhoneGame(dependencies, {}, drawPile)
   await clock.run(6000)
-  await turnStarted
   return game.turn
 }
 
@@ -105,22 +105,19 @@ describe('Snippet lookup', () => {
     transport.respond(itunesSearch('Queen Bohemian Rhapsody'), itunesBohemianRhapsody)
     transport.respond('https://itunes.apple.com/lookup?id=6781027645&country=ES', itunesBohemianRhapsodyLookup)
     const clock = new FakeClock()
-    const game = createGame({
+    const game = startPhoneGame({
       includedDecks: singleIncludedDeck(deckOf('Bohemian Rhapsody', 1975, 'Queen')),
       transport,
       storage: new InMemoryStorage(),
       random: fixedRandom(0),
       clock,
     })
-    const firstTurn = pressNextSong(game)
     await clock.run(6000)
-    await firstTurn
     game.reveal()
-    game.reshuffle()
+    await game.nextSong()
 
-    const secondTurn = pressNextSong(game)
+    void game.reshuffle()
     await clock.run(6000)
-    await secondTurn
 
     expect(game.turn).toMatchObject({ phase: 'playing', snippetUrl: itunesBohemianRhapsodyLookup.results[0].previewUrl })
     expect(transport.requests.filter(isSearch)).toHaveLength(1)
