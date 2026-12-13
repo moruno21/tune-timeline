@@ -2,7 +2,7 @@
   import { onDestroy } from 'svelte'
   import { onNewBingo } from './board/bingo-celebration'
   import BingoAnnouncement from './BingoAnnouncement.svelte'
-  import { createBoard, type Guess, type Square } from './board/board'
+  import type { Guess, Square } from './board/board'
   import BoardScreen from './BoardScreen.svelte'
   import {
     connectLinkedGameStore,
@@ -11,12 +11,10 @@
     mathRandom,
     realClock,
   } from './browser-dependencies'
-  import { CATEGORIES_BY_DIFFICULTY, categoryColour } from './game/categories'
-  import { createDrawPile } from './game/draw-pile'
-  import { startGame as startSessionGame, type Game, type Turn } from './game/game'
+  import { CATEGORIES_BY_DIFFICULTY } from './game/categories'
+  import { startGame as startSessionGame, type Game } from './game/game'
   import { snapshotSettings, type GameSettings } from './game/game-settings'
   import { INCLUDED_DECKS } from './game/included-decks'
-  import { createPreferences } from './game/preferences'
   import { summarizeGameSettings } from './game-summary'
   import GuessField, { type GuessActions } from './GuessField.svelte'
   import GuessList from './GuessList.svelte'
@@ -25,7 +23,6 @@
   import JoinScreen from './JoinScreen.svelte'
   import LeaveGame from './LeaveGame.svelte'
   import {
-    hostIfLinked,
     joinCodeFromUrl,
     joinLinkedGame,
     type LinkedGuest,
@@ -38,6 +35,8 @@
   import PlayerList from './PlayerList.svelte'
   import { startsNewTurn } from './new-turn'
   import { hideSongFromSystem } from './no-spoilers'
+  import { createPhone, turnMarkingOf, type PhoneState, type PhoneTurnMarking } from './phone/phone'
+  import { markTurnOnBoard, phoneTurnOfGame, type PhoneTurn } from './phone/phone-turn'
   import SettingsScreen from './SettingsScreen.svelte'
   import ShowJoinCode from './ShowJoinCode.svelte'
   import TurnBoard, { type TurnBoardMarking } from './TurnBoard.svelte'
@@ -46,20 +45,22 @@
 
   const SILENT_SOURCE = `${import.meta.env.BASE_URL}silent.wav`
 
-  const phoneDependencies = {
+  const phone = createPhone({
     includedDecks: INCLUDED_DECKS,
     transport: fetchTransport,
     storage: localStorageStorage,
     random: mathRandom,
-  }
-  const drawPile = createDrawPile(phoneDependencies)
-  const preferences = createPreferences({ storage: localStorageStorage })
-
-  const board = createBoard({ storage: localStorageStorage, random: mathRandom })
+    clock: realClock,
+    connect: connectLinkedGameStore,
+    now: Date.now,
+  })
+  const { drawPile, preferences, board } = phone
 
   let audio: HTMLAudioElement
+  let phoneState = $state<PhoneState>(phone.state)
   let game = $state<Game>()
-  let turn = $state<Turn>()
+  let hostTurn = $state<PhoneTurn>()
+  let shownTurn: PhoneTurn | undefined
   let stopFollowingGame: (() => void) | undefined
   let settingsOpen = $state(false)
   let boardOpen = $state(false)
@@ -72,8 +73,6 @@
   let bingoCelebrations = $state(0)
   let host = $state<LinkedHost>()
   let hostStarted = $state(false)
-  let startingGame = false
-  let hostingFailed = $state(false)
   let guest = $state<LinkedGuest>()
   let linkedPlayers = $state<LinkedPlayer[]>([])
   let bingoCaller = $state<string>()
@@ -87,9 +86,15 @@
   const sharedJoinCode = takeJoinCodeFromUrl()
   let joinOpen = $state(sharedJoinCode !== undefined)
   let startedTake: { snippetUrl: string; take: number } | undefined
-  let turnMarkingView = $state<TurnBoardMarking | undefined>()
+  let boardTurnMarking = $state<PhoneTurnMarking | undefined>()
 
   onDestroy(() => stopFollowingGame?.())
+  onDestroy(
+    phone.subscribe((next) => {
+      phoneState = next
+      if (next.kind === 'playing') showLocalTurn(next.turn)
+    }),
+  )
   onDestroy(
     board.subscribe((current) => {
       boardSquares = current.squares
@@ -98,7 +103,7 @@
       guess = current.guess
       guessLocked = current.writingGuessLocked
       markedThisTurn = current.turnMark !== undefined
-      readTurnMarking()
+      boardTurnMarking = turnMarkingOf(current)
     }),
   )
   onDestroy(onNewBingo(board, () => bingoCelebrations++))
@@ -144,32 +149,32 @@
   }
 
   async function startGame() {
-    if (startingGame) return
-    startingGame = true
-    hostingFailed = false
     unlockAudio()
-    try {
-      const settings = snapshotSettings(preferences, drawPile)
-      const linkedHost = await hostIfLinked({ settings, connect: connectLinkedGameStore, random: mathRandom, now: Date.now })
-      if (linkedHost !== undefined) hostedLinkedGame(linkedHost, settings)
-      else followGame(settings)
-    } catch {
-      hostingFailed = true
-    } finally {
-      startingGame = false
-    }
+    const hosted = await phone.start()
+    if (hosted !== undefined) hostedLinkedGame(hosted.host, hosted.settings)
   }
 
   function followGame(settings: GameSettings) {
     stopFollowingGame?.()
     game = startSessionGame(settings, drawPile, { random: mathRandom, clock: realClock })
     stopFollowingGame = game?.subscribe((next) => {
-      if (startsNewTurn(turn?.phase ?? 'lobby', next.phase)) scrollToTop()
-      turn = next
-      hideSongFromSystem()
-      syncAudio(next)
-      syncTurnMarking(next)
+      const turn = phoneTurnOfGame(next, settings.difficulty)
+      markTurnOnBoard(board, turn)
+      hostTurn = turn
+      showLocalTurn(turn)
     })
+  }
+
+  function showLocalTurn(next: PhoneTurn) {
+    if (next === shownTurn) return
+    if (startsNewTurn(shownTurn?.stage ?? 'waiting', next.stage)) scrollToTop()
+    shownTurn = next
+    hideSongFromSystem()
+    syncAudio(next)
+  }
+
+  function turnCommands() {
+    return game ?? phone
   }
 
   function dropGame() {
@@ -177,7 +182,8 @@
     stopFollowingGame?.()
     stopFollowingGame = undefined
     game = undefined
-    turn = undefined
+    hostTurn = undefined
+    shownTurn = undefined
     startedTake = undefined
     audio?.pause()
   }
@@ -200,6 +206,7 @@
   }
 
   function leaveGame() {
+    phone.leave()
     board.turnMarking?.close()
     dropGame()
     stopMirroring?.()
@@ -237,7 +244,7 @@
   function followTurn(session: LinkedGuest | undefined) {
     stopFollowingTurn?.()
     linkedTurn = { phase: 'waiting' }
-    readTurnMarking()
+    boardTurnMarking = turnMarkingOf(board)
     if (session === undefined) {
       stopFollowingTurn = undefined
       return
@@ -247,51 +254,42 @@
         if (startsNewTurn(linkedTurn.phase, current.phase)) scrollToTop()
         linkedTurn = current
       }),
-      session.followTurnMarking(board, readTurnMarking),
+      session.followTurnMarking(board, () => (boardTurnMarking = turnMarkingOf(board))),
     ]
     stopFollowingTurn = () => stops.forEach((stop) => stop())
   }
 
-  function syncTurnMarking(next: Turn) {
-    if (guest !== undefined) return
-    if (next.phase === 'revealed' && board.exists) board.openTurnMarking(categoryColour(next.category.id))
-    if (next.phase === 'spinning' || next.phase === 'countdown' || next.phase === 'playing') board.startTurn()
-    readTurnMarking()
+  const turnMarkingView = $derived(
+    toTurnBoardMarking(phoneState.kind === 'playing' ? phoneState.turnMarking : boardTurnMarking),
+  )
+
+  function toTurnBoardMarking(marking: PhoneTurnMarking | undefined): TurnBoardMarking | undefined {
+    if (marking === undefined) return undefined
+    return {
+      ...marking,
+      onmark: (index) => board.turnMarking?.mark(index),
+      onundo: () => board.turnMarking?.undo(),
+    }
   }
 
-  function readTurnMarking() {
-    const marking = board.turnMarking
-    turnMarkingView =
-      marking === undefined || (marking.fromPreviousTurn && marking.markableIndices.length === 0)
-        ? undefined
-        : {
-            fromPreviousTurn: marking.fromPreviousTurn,
-            awaitingGuess: marking.awaitingGuess !== undefined,
-            markable: marking.markableIndices,
-            markedIndex: marking.markedIndex,
-            hasFreeSquare: marking.hasFreeSquare,
-            onmark: (index) => board.turnMarking?.mark(index),
-            onundo: () => board.turnMarking?.undo(),
-          }
-  }
-
-  function syncAudio(next: Turn) {
-    if (next.phase !== 'playing') {
+  function syncAudio(next: PhoneTurn) {
+    if (next.stage !== 'snippet' || next.snippet === undefined) {
       startedTake = undefined
-      if (next.phase === 'revealed') audio?.pause()
+      if (next.stage === 'card') audio?.pause()
       return
     }
-    if (next.playback === 'paused') {
+    const { url, playback, take } = next.snippet
+    if (playback === 'paused') {
       audio.pause()
       return
     }
-    if (next.playback === 'ended') return
-    if (startedTake?.snippetUrl === next.snippetUrl && startedTake.take === next.take) {
+    if (playback === 'ended') return
+    if (startedTake?.snippetUrl === url && startedTake.take === take) {
       void audio.play()
       return
     }
-    startedTake = { snippetUrl: next.snippetUrl, take: next.take }
-    if (audio.src !== next.snippetUrl) audio.src = next.snippetUrl
+    startedTake = { snippetUrl: url, take }
+    if (audio.src !== url) audio.src = url
     audio.currentTime = 0
     void audio.play()
   }
@@ -315,38 +313,36 @@
     onhandin: () => board.handInGuess(),
   }
 
-  const playingTurn = $derived(turn !== undefined && turn.phase !== 'lobby')
+  const localTurn = $derived(phoneState.kind === 'playing' ? phoneState.turn : hostTurn)
+  const inLocalGame = $derived(phoneState.kind === 'playing' || game !== undefined)
+  const playingTurn = $derived(localTurn !== undefined && localTurn.stage !== 'waiting')
   const hasTopBar = $derived(guest !== undefined || playingTurn || (host !== undefined && !joinOpen))
   const hasBackLink = $derived(
-    guest === undefined && !joinOpen && host === undefined && game === undefined && (settingsOpen || boardOpen),
+    guest === undefined && !joinOpen && host === undefined && !inLocalGame && (settingsOpen || boardOpen),
   )
 
-  const turnStage = $derived(turn === undefined ? undefined : localTurnStage(turn))
+  const turnStage = $derived(localTurn === undefined ? undefined : localTurnStage(localTurn))
   const guestStage = $derived(guestTurnStage(linkedTurn))
 
-  function localTurnStage(current: Turn): TurnStageView | undefined {
-    switch (current.phase) {
-      case 'spinning':
-        return {
-          phase: 'roulette',
-          categories: CATEGORIES_BY_DIFFICULTY[game?.settings.difficulty ?? 'beginners'],
-          category: current.category,
-        }
+  function localTurnStage(current: PhoneTurn): TurnStageView | undefined {
+    switch (current.stage) {
+      case 'roulette':
+        return { phase: 'roulette', categories: current.categories, category: current.category }
       case 'countdown':
         return { phase: 'countdown', category: current.category }
-      case 'playing':
+      case 'snippet':
         return {
           phase: 'snippet',
           category: current.category,
-          playing: current.playback === 'running',
-          controls: {
-            playback: current.playback,
-            onreplay: () => game?.replay(),
-            onpause: () => game?.pause(),
-            onresume: () => game?.resume(),
+          playing: current.snippet?.playback === 'running',
+          controls: current.snippet && {
+            playback: current.snippet.playback,
+            onreplay: () => turnCommands().replay(),
+            onpause: () => turnCommands().pause(),
+            onresume: () => turnCommands().resume(),
           },
         }
-      case 'revealed':
+      case 'card':
         return { phase: 'card', category: current.category, card: current.card }
       default:
         return undefined
@@ -366,11 +362,11 @@
     }
   }
 
-  const turnActionBar = $derived(turn === undefined ? {} : localTurnActionBar(turn))
+  const turnActionBar = $derived(localTurn === undefined ? {} : localTurnActionBar(localTurn))
 
-  function localTurnActionBar(current: Turn): TurnActionBar {
-    if (current.phase === 'playing') return { action: { label: 'Ver carta', onclick: () => game?.reveal() } }
-    if (current.phase === 'revealed') return { action: { label: 'Siguiente canción', onclick: startTurn } }
+  function localTurnActionBar(current: PhoneTurn): TurnActionBar {
+    if (current.stage === 'snippet') return { action: { label: 'Ver carta', onclick: () => turnCommands().reveal() } }
+    if (current.stage === 'card') return { action: { label: 'Siguiente canción', onclick: startTurn } }
     return {}
   }
 
@@ -381,7 +377,7 @@
 
   function startTurn() {
     unlockAudio()
-    void game?.nextSong()
+    void turnCommands().nextSong()
   }
 </script>
 
@@ -437,9 +433,9 @@
       <p class="status">Partida recuperada</p>
       <button class="button primary" onclick={startHostedGame}>Siguiente canción</button>
     </section>
-  {:else if game === undefined && settingsOpen}
+  {:else if !inLocalGame && settingsOpen}
     <SettingsScreen {drawPile} {preferences} onclose={() => (settingsOpen = false)} />
-  {:else if game === undefined && boardOpen}
+  {:else if !inLocalGame && boardOpen}
     <BoardScreen
       squares={boardSquares}
       {bingoLines}
@@ -448,7 +444,7 @@
       newBoard={{ confirm: startingNewBoardLosesMarks, onstartnew: () => board.startNew() }}
       onclose={() => (boardOpen = false)}
     />
-  {:else if game === undefined}
+  {:else if !inLocalGame}
     <HomeScreen
       {drawPile}
       {preferences}
@@ -457,17 +453,17 @@
       onopenboard={openBoard}
       onjoin={() => (joinOpen = true)}
     />
-    {#if hostingFailed}
+    {#if phoneState.kind === 'home' && phoneState.hostingFailed}
       <p class="notice" role="alert">No se pudo crear la partida conectada. Inténtalo de nuevo.</p>
     {/if}
-  {:else if turn?.phase === 'exhausted'}
+  {:else if localTurn?.stage === 'exhausted'}
     <section class="exhausted">
       <p class="status">¡Se acabaron los temazos!</p>
       <div class="controls">
-        <button class="button primary" onclick={() => game?.reshuffle()}>Barajar de nuevo</button>
+        <button class="button primary" onclick={() => turnCommands().reshuffle()}>Barajar de nuevo</button>
       </div>
     </section>
-  {:else if turn?.phase === 'offline'}
+  {:else if localTurn?.stage === 'offline'}
     <section class="offline">
       <p class="status">Necesitas conexión para escuchar los temazos</p>
       <div class="controls">
@@ -476,7 +472,7 @@
     </section>
   {:else if turnStage !== undefined}
     <TurnLayout stage={turnStage} actionBar={turnActionBar}>
-      {@render turnBody(turn?.phase === 'revealed', host !== undefined)}
+      {@render turnBody(localTurn?.stage === 'card', host !== undefined)}
     </TurnLayout>
   {/if}
   {#if !linkedConnected && (guest !== undefined || host !== undefined)}
@@ -490,7 +486,7 @@
       {#if guest !== undefined}
         <button class="link" onclick={leaveAsGuest}>← Salir</button>
       {:else if playingTurn}
-        <LeaveGame confirm={turn?.phase !== 'exhausted' && turn?.phase !== 'offline'} onleave={leaveGame} />
+        <LeaveGame confirm={localTurn?.stage !== 'exhausted' && localTurn?.stage !== 'offline'} onleave={leaveGame} />
       {:else}
         <button class="link" onclick={leaveGame}>← Salir</button>
       {/if}
@@ -501,7 +497,7 @@
       </div>
     </div>
   {/if}
-  <audio bind:this={audio} preload="auto" onended={() => game?.snippetEnded()}></audio>
+  <audio bind:this={audio} preload="auto" onended={() => turnCommands().snippetEnded()}></audio>
 </main>
 
 <style>
