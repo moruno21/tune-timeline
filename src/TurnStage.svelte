@@ -29,7 +29,8 @@
   const CROSS_FADE_MILLISECONDS = 200
 
   function crossFadeDuration(): number {
-    return matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : CROSS_FADE_MILLISECONDS
+    const reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+    return reducedMotion ? 0 : CROSS_FADE_MILLISECONDS
   }
 </script>
 
@@ -47,8 +48,9 @@
         <div class="countdown-numbers" aria-hidden="true">
           <span>3</span>
           <span>2</span>
-          <span>1</span>
+          <span class="last">1</span>
         </div>
+        <p class="visually-hidden" role="status">Prepárate</p>
       {:else if stage.phase === 'snippet'}
         {@render categoryLabel(stage.category)}
         <Equalizer active={stage.playing} />
@@ -121,7 +123,8 @@
     animation-delay: 1s;
   }
 
-  .countdown-numbers span:nth-child(3) {
+  .countdown-numbers span.last {
+    animation-name: count-last;
     animation-delay: 2s;
   }
 
@@ -141,6 +144,18 @@
     }
   }
 
+  @keyframes count-last {
+    0% {
+      opacity: 0;
+      transform: scale(1.4);
+    }
+    20%,
+    100% {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+
   @keyframes count-still {
     0%,
     99% {
@@ -151,11 +166,30 @@
     }
   }
 
+  @keyframes appear-last {
+    to {
+      opacity: 1;
+    }
+  }
+
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .countdown-numbers span {
       animation-name: count-still;
       animation-timing-function: step-end;
       animation-fill-mode: forwards;
+    }
+
+    .countdown-numbers span.last {
+      animation: appear-last 0s linear 2s forwards;
     }
   }
 </style>

@@ -304,9 +304,6 @@
 
   const turnStage = $derived(localTurnStage(turn))
   const guestStage = $derived(guestTurnStage(linkedTurn))
-  const showsTurnLayout = $derived(
-    guest !== undefined ? guestStage !== undefined : !joinOpen && (host === undefined || hostStarted) && turnStage !== undefined,
-  )
 
   function localTurnStage(current: Turn): TurnStageView | undefined {
     switch (current.phase) {
@@ -369,7 +366,7 @@
   {/if}
 {/snippet}
 
-<main class:with-top-bar={hasTopBar} class:turn-layout={showsTurnLayout}>
+<main class:with-top-bar={hasTopBar}>
   {#if guest !== undefined}
     {#if guestStage !== undefined}
       <TurnLayout stage={guestStage}>
@@ -479,11 +476,6 @@
 <style>
   .with-top-bar {
     padding-top: calc(max(16px, env(safe-area-inset-top)) + 48px);
-  }
-
-  .turn-layout {
-    align-items: start;
-    align-content: start;
   }
 
   .top-bar {

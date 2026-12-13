@@ -198,6 +198,11 @@ label:has(input:focus-visible) {
   color: var(--text);
 }
 
+main:has(> .turn-layout) {
+  align-items: start;
+  align-content: start;
+}
+
 .home,
 .settings,
 .exhausted,

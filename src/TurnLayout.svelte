@@ -5,13 +5,13 @@
   let { stage, children }: { stage: TurnStageView; children: Snippet } = $props()
 </script>
 
-<section class="turn">
+<section class="turn-layout">
   <TurnStage {stage} />
   {@render children()}
 </section>
 
 <style>
-  .turn {
+  .turn-layout {
     display: grid;
     gap: 16px;
     justify-items: center;
