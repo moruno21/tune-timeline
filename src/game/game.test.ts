@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { FakeClock, FakeTransport, InMemoryStorage, fixedRandom, singleIncludedDeck } from './fakes'
+import { FakeClock, FakeTransport, InMemoryStorage, fixedRandom, singleIncludedDeck, pressNextSong } from './fakes'
 import itunesBohemianRhapsody from './fixtures/itunes-search-queen-bohemian-rhapsody.json'
+import { createDrawPile } from './draw-pile'
 import { createGame, type Game, type Turn } from './game'
+import { snapshotSettings } from './game-settings'
+import { createPreferences } from './preferences'
 
 const BOHEMIAN_RHAPSODY_SEARCH =
   'https://itunes.apple.com/search?term=Queen+Bohemian+Rhapsody&country=ES&entity=song&limit=10'
@@ -20,18 +23,15 @@ function setup(random = fixedRandom(0), storage = new InMemoryStorage()) {
   const transport = new FakeTransport()
   transport.respond(BOHEMIAN_RHAPSODY_SEARCH, itunesBohemianRhapsody)
   const clock = new FakeClock()
-  const game = createGame({
-    includedDecks: singleIncludedDeck(QUEEN_DECK_CSV),
-    transport,
-    storage,
-    random,
-    clock,
-  })
-  return { game, clock, storage }
+  const dependencies = { includedDecks: singleIncludedDeck(QUEEN_DECK_CSV), transport, storage, random, clock }
+  const drawPile = createDrawPile(dependencies)
+  const preferences = createPreferences({ storage })
+  const game = createGame(dependencies, drawPile)
+  return { game, clock, storage, preferences, snapshot: () => snapshotSettings(preferences, drawPile) }
 }
 
 async function startPlaying(game: Game, clock: FakeClock) {
-  const turnStarted = game.nextSong()
+  const turnStarted = pressNextSong(game)
   await clock.run(6000)
   await turnStarted
 }
@@ -43,10 +43,19 @@ describe('Game', () => {
     expect(game.turn).toEqual({ phase: 'idle' })
   })
 
+  it('does not spin on "Siguiente canción" before the Game has started', async () => {
+    const { game } = setup()
+
+    await game.nextSong()
+
+    expect(game.turn).toEqual({ phase: 'idle' })
+    expect(game.settings).toBeUndefined()
+  })
+
   it('spins the Roulette on "Siguiente canción" and lands on a Beginners Category', async () => {
     const { game, clock } = setup()
 
-    game.nextSong()
+    pressNextSong(game)
     await settle()
     clock.advance(2999)
     await settle()
@@ -57,7 +66,7 @@ describe('Game', () => {
   it('counts down without revealing the Song once the 3-second spin ends, keeping the Category', async () => {
     const { game, clock } = setup()
 
-    game.nextSong()
+    pressNextSong(game)
     await settle()
     clock.advance(3000)
     await settle()
@@ -70,7 +79,7 @@ describe('Game', () => {
   it('plays the Snippet of a Song found on iTunes once the spin and the 3-second countdown end', async () => {
     const { game, clock } = setup()
 
-    game.nextSong()
+    pressNextSong(game)
     await settle()
     clock.advance(3000)
     await settle()
@@ -95,7 +104,7 @@ describe('Game', () => {
   ])('lands the Roulette on the Beginners Category the random source picks (%s)', async (randomValue, category) => {
     const { game } = setup(fixedRandom(randomValue))
 
-    game.nextSong()
+    pressNextSong(game)
 
     expect(game.turn).toEqual({ phase: 'spinning', category })
   })
@@ -105,7 +114,7 @@ describe('Game', () => {
     await startPlaying(game, clock)
     game.reveal()
 
-    game.nextSong()
+    pressNextSong(game)
 
     expect(game.turn).toEqual({ phase: 'spinning', category: BEFORE_2000 })
   })
@@ -182,7 +191,7 @@ describe('Game', () => {
     await startPlaying(game, clock)
     game.reveal()
 
-    game.nextSong()
+    pressNextSong(game)
 
     expect(game.turn).toEqual({ phase: 'spinning', category: BEFORE_2000 })
   })
@@ -192,8 +201,8 @@ describe('Game', () => {
     const turns: Turn[] = []
     game.subscribe((turn) => turns.push(turn))
 
-    const firstTurn = game.nextSong()
-    game.nextSong()
+    const firstTurn = pressNextSong(game)
+    pressNextSong(game)
     await clock.run(6000)
     await firstTurn
 
@@ -205,11 +214,11 @@ describe('Game', () => {
     const turns: Turn[] = []
     game.subscribe((turn) => turns.push(turn))
 
-    const firstTurn = game.nextSong()
+    const firstTurn = pressNextSong(game)
     await settle()
     clock.advance(3000)
     await settle()
-    game.nextSong()
+    pressNextSong(game)
     await clock.run(3000)
     await firstTurn
 
@@ -226,7 +235,7 @@ describe('Game', () => {
       clock,
     })
 
-    const turnFinished = game.nextSong()
+    const turnFinished = pressNextSong(game)
     await clock.run(6000)
     await turnFinished
 
@@ -243,24 +252,18 @@ describe('Game', () => {
       random: fixedRandom(0),
       clock,
     })
-    const offlineTurn = game.nextSong()
+    const offlineTurn = pressNextSong(game)
     await clock.run(6000)
     await offlineTurn
     transport.respond(BOHEMIAN_RHAPSODY_SEARCH, itunesBohemianRhapsody)
 
-    game.nextSong()
+    pressNextSong(game)
 
     expect(game.turn).toEqual({ phase: 'spinning', category: BEFORE_2000 })
   })
 })
 
 describe('Difficulty', () => {
-  it('is Beginners on first launch', () => {
-    const { game } = setup()
-
-    expect(game.difficulty).toBe('beginners')
-  })
-
   it.each([
     [0, { id: 'exact-year', label: 'Año exacto' }],
     [0.2, { id: 'year-within-3', label: 'Año ±3' }],
@@ -268,41 +271,20 @@ describe('Difficulty', () => {
     [0.6, { id: 'decade', label: 'Década' }],
     [0.99, { id: 'artist', label: 'Artista' }],
   ])('lands the Roulette on the Experts Category the random source picks (%s)', async (randomValue, category) => {
-    const { game } = setup(fixedRandom(randomValue))
+    const { game, preferences, snapshot } = setup(fixedRandom(randomValue))
+    preferences.setDifficulty('experts')
 
-    game.setDifficulty('experts')
-    game.nextSong()
+    game.start(snapshot())
 
-    expect(game.difficulty).toBe('experts')
     expect(game.turn).toEqual({ phase: 'spinning', category })
   })
 
-  it('keeps the chosen Difficulty after the app is reloaded', async () => {
-    const firstSession = setup()
-    firstSession.game.setDifficulty('experts')
-
-    const { game } = setup(fixedRandom(0), firstSession.storage)
-    game.nextSong()
-
-    expect(game.difficulty).toBe('experts')
-    expect(game.turn).toEqual({ phase: 'spinning', category: { id: 'exact-year', label: 'Año exacto' } })
-  })
-
-  it('falls back to Beginners when the stored Difficulty is unreadable', () => {
-    const storage = new InMemoryStorage()
-    storage.set('temazo.difficulty', 'impossible')
-
-    const { game } = setup(fixedRandom(0), storage)
-
-    expect(game.difficulty).toBe('beginners')
-  })
-
-  it('keeps the current turn\'s Category when the Difficulty changes mid-turn and applies it from the next spin', async () => {
-    const { game, clock } = setup()
-    const turnStarted = game.nextSong()
+  it('keeps spinning over the Difficulty the Game started with when the Difficulty changes during the Game', async () => {
+    const { game, clock, preferences, snapshot } = setup()
+    const turnStarted = game.start(snapshot())
     await settle()
 
-    game.setDifficulty('experts')
+    preferences.setDifficulty('experts')
     await clock.run(6000)
     await turnStarted
     const categoryAfterChange = game.turn.phase === 'playing' ? game.turn.category : undefined
@@ -310,6 +292,17 @@ describe('Difficulty', () => {
     game.nextSong()
 
     expect(categoryAfterChange).toEqual(BEFORE_2000)
+    expect(game.turn).toEqual({ phase: 'spinning', category: BEFORE_2000 })
+  })
+
+  it('spins over the new Difficulty in the next Game', async () => {
+    const { game, clock, preferences, snapshot } = setup()
+    await startPlaying(game, clock)
+    preferences.setDifficulty('experts')
+    game.leave()
+
+    game.start(snapshot())
+
     expect(game.turn).toEqual({ phase: 'spinning', category: { id: 'exact-year', label: 'Año exacto' } })
   })
 })
@@ -372,40 +365,27 @@ async function drawTitles(game: Game, clock: FakeClock, count: number): Promise<
 }
 
 describe('Linking', () => {
-  it('is not linked on first launch', () => {
-    const { game } = setup()
+  it('keeps the "linked" choice the Game started with while it lasts', async () => {
+    const { game, clock, preferences, snapshot } = setup()
+    preferences.setLinked(true)
+    const turnStarted = game.start(snapshot())
+    await clock.run(6000)
+    await turnStarted
 
-    expect(game.linked).toBe(false)
+    preferences.setLinked(false)
+
+    expect(game.settings?.linked).toBe(true)
   })
 
-  it('is linked once "Conectada" is chosen before the Game starts, also after a reload', () => {
-    const firstSession = setup()
-    firstSession.game.setLinked(true)
+  it('has no settings once the Game is left', async () => {
+    const { game, clock, snapshot } = setup()
+    const turnStarted = game.start(snapshot())
+    await clock.run(6000)
+    await turnStarted
 
-    const { game } = setup(fixedRandom(0), firstSession.storage)
-
-    expect(firstSession.game.linked).toBe(true)
-    expect(game.linked).toBe(true)
-  })
-
-  it('cannot change while the Game lasts', async () => {
-    const { game, clock } = setup()
-    game.setLinked(true)
-    await startPlaying(game, clock)
-
-    game.setLinked(false)
-
-    expect(game.linked).toBe(true)
-  })
-
-  it('can change again once the Game is left', async () => {
-    const { game, clock } = setup()
-    await startPlaying(game, clock)
     game.leave()
 
-    game.setLinked(true)
-
-    expect(game.linked).toBe(true)
+    expect(game.settings).toBeUndefined()
   })
 })
 
@@ -416,7 +396,7 @@ describe('Draw order', () => {
     const turns: Turn[] = []
     game.subscribe((turn) => turns.push(turn))
 
-    await game.nextSong()
+    await pressNextSong(game)
 
     expect(turns.map((turn) => turn.phase)).toEqual(['revealed', 'exhausted'])
   })
@@ -426,7 +406,7 @@ describe('Draw order', () => {
     await drawTitles(firstSession.game, firstSession.clock, 4)
     const { game } = setupSmallDeck(firstSession.storage)
 
-    await game.nextSong()
+    await pressNextSong(game)
 
     expect(game.turn).toEqual({ phase: 'exhausted' })
   })
@@ -434,7 +414,7 @@ describe('Draw order', () => {
   it('spins the Roulette without going back home on "Barajar de nuevo" from the exhausted screen', async () => {
     const { game, clock } = setupSmallDeck()
     await drawTitles(game, clock, 4)
-    await game.nextSong()
+    await pressNextSong(game)
     const turns: Turn[] = []
     game.subscribe((turn) => turns.push(turn))
 
@@ -446,7 +426,7 @@ describe('Draw order', () => {
   it('plays a fresh draw order of every Song after "Barajar de nuevo" from the exhausted screen', async () => {
     const { game, clock } = setupSmallDeck()
     await drawTitles(game, clock, 4)
-    await game.nextSong()
+    await pressNextSong(game)
 
     const turnStarted = game.reshuffle()
     await clock.run(6000)
@@ -546,7 +526,7 @@ song,https://open.spotify.com/track/AAAAAAAAAAAAAAAAAAAAAA,  sóng   a ,1961,ART
       { line: 3, reason: 'duplicate-song' },
     ])
     expect(await drawTitles(game, clock, 1)).toEqual(['Song A'])
-    await game.nextSong()
+    await pressNextSong(game)
     expect(game.turn).toEqual({ phase: 'exhausted' })
   })
 
@@ -569,7 +549,7 @@ back,not a link,,abc,
 
     expect(game.rejectedRows).toEqual([])
     expect(await drawTitles(game, clock, 1)).toEqual(['Song A'])
-    await game.nextSong()
+    await pressNextSong(game)
     expect(game.turn).toEqual({ phase: 'exhausted' })
   })
 
@@ -631,7 +611,7 @@ function setupWithIncludedDeckAB(storage = new InMemoryStorage(), random = seede
 async function drawUntilExhausted(game: Game, clock: FakeClock): Promise<(string | undefined)[]> {
   const titles = []
   for (;;) {
-    const turnStarted = game.nextSong()
+    const turnStarted = pressNextSong(game)
     await clock.run(6000)
     await turnStarted
     if (game.turn.phase === 'exhausted') return titles
@@ -679,7 +659,7 @@ describe('Included Decks', () => {
     const { game } = setupThreeDecks()
     for (const { id } of game.decks) game.setDeckSelected(id, false)
 
-    await game.nextSong()
+    await pressNextSong(game)
 
     expect(game.allowedSongCount).toBe(0)
     expect(game.turn).toEqual({ phase: 'idle' })
@@ -713,7 +693,7 @@ describe('Decade filter', () => {
     game.setDecadeAllowed(1970, false)
     game.setDecadeAllowed(1980, false)
 
-    await game.nextSong()
+    await pressNextSong(game)
 
     expect(game.allowedSongCount).toBe(0)
     expect(game.turn).toEqual({ phase: 'idle' })
@@ -743,7 +723,7 @@ describe('Leaving a Game', () => {
   it('goes back home from the exhausted screen', async () => {
     const { game, clock } = setupSmallDeck()
     await drawTitles(game, clock, 4)
-    await game.nextSong()
+    await pressNextSong(game)
 
     game.leave()
 
@@ -759,7 +739,7 @@ describe('Leaving a Game', () => {
       random: fixedRandom(0),
       clock,
     })
-    const offlineTurn = game.nextSong()
+    const offlineTurn = pressNextSong(game)
     await clock.run(6000)
     await offlineTurn
 
@@ -772,7 +752,7 @@ describe('Leaving a Game', () => {
     const { game, clock } = setup()
     const turns: Turn[] = []
     game.subscribe((turn) => turns.push(turn))
-    const cancelledTurn = game.nextSong()
+    const cancelledTurn = pressNextSong(game)
     await settle()
 
     game.leave()
@@ -786,7 +766,7 @@ describe('Leaving a Game', () => {
     const { game, clock } = setup()
     const turns: Turn[] = []
     game.subscribe((turn) => turns.push(turn))
-    const cancelledTurn = game.nextSong()
+    const cancelledTurn = pressNextSong(game)
     await settle()
     clock.advance(3000)
     await settle()
@@ -807,7 +787,7 @@ describe('Leaving a Game', () => {
       random: fixedRandom(0),
       clock,
     })
-    const cancelledTurn = game.nextSong()
+    const cancelledTurn = pressNextSong(game)
     await settle()
     clock.advance(3000)
     await settle()
@@ -824,7 +804,7 @@ describe('Leaving a Game', () => {
     ['the countdown runs', 3000],
   ])('starts a clean Turn in a new Game right after leaving while %s', async (_, elapsedBeforeLeaving) => {
     const { game, clock } = setup()
-    game.nextSong()
+    pressNextSong(game)
     await settle()
     clock.advance(elapsedBeforeLeaving)
     await settle()
@@ -832,7 +812,7 @@ describe('Leaving a Game', () => {
     const turns: Turn[] = []
     game.subscribe((turn) => turns.push(turn))
 
-    const newTurn = game.nextSong()
+    const newTurn = pressNextSong(game)
     await clock.run(6000)
     await newTurn
 
@@ -849,7 +829,7 @@ describe('Leaving a Game', () => {
     ['the countdown runs', 3000],
   ])('draws the Song of a Turn cancelled while %s later', async (_, elapsedBeforeLeaving) => {
     const { game, clock } = setupSmallDeck()
-    const cancelledTurn = game.nextSong()
+    const cancelledTurn = pressNextSong(game)
     await settle()
     clock.advance(elapsedBeforeLeaving)
     await settle()

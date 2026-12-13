@@ -1,13 +1,16 @@
 <script lang="ts">
-  import { untrack } from 'svelte'
   import BackLink from './BackLink.svelte'
   import { cardColour } from './game/card-colour'
   import type { Difficulty } from './game/categories'
   import type { RejectionReason } from './game/deck'
   import { IMPORTED_DECK_ID, type DrawPile } from './game/draw-pile'
-  import type { Game } from './game/game'
+  import type { Preferences } from './game/preferences'
 
-  let { game, drawPile, onclose }: { game: Game; drawPile: DrawPile; onclose: () => void } = $props()
+  let {
+    drawPile,
+    preferences,
+    onclose,
+  }: { drawPile: DrawPile; preferences: Preferences; onclose: () => void } = $props()
 
   const REJECTION_MESSAGES: Record<RejectionReason, string> = {
     'invalid-spotify-link': 'Enlace de Spotify no válido',
@@ -21,19 +24,7 @@
   ]
 
   let settingsNotice = $state<string | undefined>()
-  let difficulty = $state<Difficulty>(untrack(() => game.difficulty))
-  let linked = $state(untrack(() => game.linked))
   const importedDeck = $derived($drawPile.decks.find(({ id }) => id === IMPORTED_DECK_ID))
-
-  function chooseDifficulty(chosen: Difficulty) {
-    game.setDifficulty(chosen)
-    difficulty = game.difficulty
-  }
-
-  function chooseLinked(chosen: boolean) {
-    game.setLinked(chosen)
-    linked = game.linked
-  }
 
   function toggleDeck(deckId: string, selected: boolean) {
     drawPile.setDeckSelected(deckId, selected)
@@ -82,8 +73,8 @@
       {#each DIFFICULTY_OPTIONS as option (option.difficulty)}
         <button
           class="segment"
-          aria-pressed={difficulty === option.difficulty}
-          onclick={() => chooseDifficulty(option.difficulty)}
+          aria-pressed={$preferences.difficulty === option.difficulty}
+          onclick={() => preferences.setDifficulty(option.difficulty)}
         >
           {option.label}
         </button>
@@ -93,8 +84,8 @@
   <section class="group">
     <h2>Modo</h2>
     <div class="segmented" role="group" aria-label="Modo">
-      <button class="segment" aria-pressed={!linked} onclick={() => chooseLinked(false)}>Un móvil</button>
-      <button class="segment" aria-pressed={linked} onclick={() => chooseLinked(true)}>Conectada</button>
+      <button class="segment" aria-pressed={!$preferences.linked} onclick={() => preferences.setLinked(false)}>Un móvil</button>
+      <button class="segment" aria-pressed={$preferences.linked} onclick={() => preferences.setLinked(true)}>Conectada</button>
     </div>
   </section>
   <section class="group">

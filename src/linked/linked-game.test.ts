@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createBoard } from '../board/board'
-import { FakeClock, FakeTransport, InMemoryStorage, fixedRandom, singleIncludedDeck } from '../game/fakes'
-import { createGame } from '../game/game'
+import { InMemoryStorage, fixedRandom, gameSettings } from '../game/fakes'
 import { InMemoryLinkedGameDatabase } from './in-memory-linked-game-store'
 import {
   hostIfLinked,
@@ -165,21 +164,15 @@ describe('Joining a Linked Game', () => {
 })
 
 describe('Starting a Game', () => {
-  function gameOn(storage: InMemoryStorage) {
-    return createGame({
-      includedDecks: singleIncludedDeck(''),
-      transport: new FakeTransport(),
-      storage,
-      random: fixedRandom(0),
-      clock: new FakeClock(),
-    })
-  }
-
   it('never connects to the store when the Game is not linked', async () => {
     const database = new InMemoryLinkedGameDatabase()
-    const game = gameOn(new InMemoryStorage())
 
-    const host = await hostIfLinked({ game, connect: async () => database.connect(), random: fixedRandom(0), now: () => 0 })
+    const host = await hostIfLinked({
+      settings: gameSettings({ linked: false }),
+      connect: async () => database.connect(),
+      random: fixedRandom(0),
+      now: () => 0,
+    })
 
     expect(host).toBeUndefined()
     expect(database.connectionCount).toBe(0)
@@ -187,10 +180,13 @@ describe('Starting a Game', () => {
 
   it('hosts a Linked Game when "Conectada" is chosen', async () => {
     const database = new InMemoryLinkedGameDatabase()
-    const game = gameOn(new InMemoryStorage())
-    game.setLinked(true)
 
-    const host = await hostIfLinked({ game, connect: async () => database.connect(), random: fixedRandom(0), now: () => 0 })
+    const host = await hostIfLinked({
+      settings: gameSettings({ linked: true }),
+      connect: async () => database.connect(),
+      random: fixedRandom(0),
+      now: () => 0,
+    })
 
     expect(host?.joinCode).toBe('AAAA')
     expect(database.connectionCount).toBe(1)

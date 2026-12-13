@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createBoard } from '../board/board'
-import { FakeClock, FakeTransport, InMemoryStorage, fixedRandom, singleIncludedDeck } from '../game/fakes'
+import { FakeClock, FakeTransport, InMemoryStorage, fixedRandom, singleIncludedDeck, gameSettings, pressNextSong } from '../game/fakes'
 import itunesBohemianRhapsody from '../game/fixtures/itunes-search-queen-bohemian-rhapsody.json'
 import { createGame } from '../game/game'
 import { InMemoryLinkedGameDatabase } from './in-memory-linked-game-store'
@@ -62,12 +62,12 @@ async function linkedTable(guestCount = 1) {
 }
 
 async function spin(game: ReturnType<typeof createGame>) {
-  void game.nextSong()
+  void pressNextSong(game)
   await settle()
 }
 
 async function playSnippet(game: ReturnType<typeof createGame>, clock: FakeClock) {
-  const turnStarted = game.nextSong()
+  const turnStarted = pressNextSong(game)
   await clock.run(6000)
   await turnStarted
 }
@@ -123,9 +123,9 @@ describe("Guests following the Host's Turn", () => {
 
   it("shows the Turn's Category under the Host's Difficulty", async () => {
     const { game, latest } = await linkedTable()
-    game.setDifficulty('experts')
 
-    await spin(game)
+    void game.start(gameSettings({ difficulty: 'experts' }))
+    await settle()
 
     expect(latest()).toEqual({
       phase: 'roulette',

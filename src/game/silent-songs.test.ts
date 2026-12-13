@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FakeClock, FakeTransport, InMemoryStorage, fixedRandom, singleIncludedDeck } from './fakes'
+import { FakeClock, FakeTransport, InMemoryStorage, fixedRandom, singleIncludedDeck, pressNextSong } from './fakes'
 import { createGame, type Game, type Turn } from './game'
 
 const DECK_CSV = `type,url,top,center,bottom
@@ -44,7 +44,7 @@ function setup(transport: FakeTransport, storage = new InMemoryStorage()) {
 }
 
 async function playTurn(game: Game, clock: FakeClock) {
-  const turnStarted = game.nextSong()
+  const turnStarted = pressNextSong(game)
   await settle()
   await clock.run(6000)
   await turnStarted
@@ -156,7 +156,7 @@ describe('Next Song prefetch', () => {
     const { game } = setup(transport)
     await settle()
 
-    await game.nextSong()
+    await pressNextSong(game)
 
     expect(game.turn).toEqual({ phase: 'exhausted' })
   })

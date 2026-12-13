@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createBoard, type Board, type TurnMarking } from '../board/board'
 import { categoryColour, type CategoryColour } from '../game/categories'
-import { FakeClock, FakeTransport, InMemoryStorage, fixedRandom, singleIncludedDeck } from '../game/fakes'
+import { FakeClock, FakeTransport, InMemoryStorage, fixedRandom, singleIncludedDeck, pressNextSong } from '../game/fakes'
 import itunesLayla from '../game/fixtures/itunes-search-eric-clapton-layla.json'
 import itunesBohemianRhapsody from '../game/fixtures/itunes-search-queen-bohemian-rhapsody.json'
 import { createGame } from '../game/game'
@@ -72,7 +72,7 @@ async function linkedTable(guestNames: string[]) {
     guests.push({ guest, board, view: () => view, marking: () => marking })
   }
   const playSnippet = async () => {
-    const turnStarted = game.nextSong()
+    const turnStarted = pressNextSong(game)
     await clock.run(6000)
     await turnStarted
   }
@@ -168,7 +168,7 @@ describe('Guesses in a Linked Game', () => {
     guests[0].board.handInGuess()
     game.reveal()
 
-    void game.nextSong()
+    void pressNextSong(game)
     await settle()
 
     expect(hostView()[1]).toEqual({

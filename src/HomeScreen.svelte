@@ -2,20 +2,19 @@
   import { cardColour } from './game/card-colour'
   import type { Difficulty } from './game/categories'
   import type { DrawPile } from './game/draw-pile'
+  import type { Preferences } from './game/preferences'
   import { summarizeDecades, summarizeDecks } from './game-summary'
 
   let {
-    difficulty,
     drawPile,
-    linked,
+    preferences,
     onstart,
     onopensettings,
     onopenboard,
     onjoin,
   }: {
-    difficulty: Difficulty
     drawPile: DrawPile
-    linked: boolean
+    preferences: Preferences
     onstart: () => void
     onopensettings: () => void
     onopenboard: () => void
@@ -45,11 +44,11 @@
     <span class="rows" id="game-summary">
       <span class="row">
         <span class="label">Dificultad</span>
-        <span class="value">{DIFFICULTY_LABELS[difficulty]}</span>
+        <span class="value">{DIFFICULTY_LABELS[$preferences.difficulty]}</span>
       </span>
       <span class="row">
         <span class="label">Modo</span>
-        <span class="value">{linked ? 'Conectada' : 'Un móvil'}</span>
+        <span class="value">{$preferences.linked ? 'Conectada' : 'Un móvil'}</span>
       </span>
       <span class="row">
         <span class="label">Mazos</span>
