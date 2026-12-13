@@ -126,10 +126,9 @@ export class Phone {
 
   startHostedGame(name?: string): void {
     const { hosting, game } = this
-    if (hosting === undefined || game === undefined || this.turn.stage !== 'waiting') return
+    if (hosting === undefined || game === undefined || hosting.stopMirroring !== undefined) return
     if (name !== undefined) this.nameHost(name)
     hosting.started = true
-    hosting.stopMirroring?.()
     hosting.stopMirroring = hosting.host.mirror(game)
     this.publish()
     void game.nextSong()
@@ -137,21 +136,21 @@ export class Phone {
 
   leave(): void {
     if (this.current.kind === 'home') return
-    this.board.turnMarking?.close()
-    this.game?.leave()
-    this.stopFollowingGame?.()
-    this.stopFollowingGame = undefined
+    const { game, stopFollowingGame, hosting } = this
     this.game = undefined
-    this.turn = WAITING
-    const hosting = this.hosting
+    this.stopFollowingGame = undefined
     this.hosting = undefined
+    this.turn = WAITING
+    this.update(HOME)
+    this.board.turnMarking?.close()
+    game?.leave()
+    stopFollowingGame?.()
     if (hosting !== undefined) {
       hosting.stopMirroring?.()
       forgetLinkedSession(this.dependencies.storage)
       hosting.stopFollowingPlayers()
       void hosting.host.leave().catch(() => {})
     }
-    this.update(HOME)
   }
 
   async nextSong(): Promise<void> {
@@ -187,7 +186,6 @@ export class Phone {
   }
 
   private host(host: LinkedHost, settings: GameSettings, started: boolean): void {
-    rememberLinkedSession(this.dependencies.storage, host)
     const hosting: Hosting = {
       host,
       settings,
@@ -200,6 +198,12 @@ export class Phone {
       stopMirroring: undefined,
     }
     this.hosting = hosting
+    if (!this.followGame(settings)) {
+      this.hosting = undefined
+      void host.leave().catch(() => {})
+      return
+    }
+    rememberLinkedSession(this.dependencies.storage, host)
     const followed = (change: Partial<Hosting>) => {
       Object.assign(hosting, change)
       if (this.hosting === hosting) this.publish()
@@ -213,7 +217,6 @@ export class Phone {
       host.shareGuess(this.board),
     ]
     hosting.stopFollowingPlayers = () => stops.forEach((stop) => stop())
-    this.followGame(settings)
     this.publish()
   }
 

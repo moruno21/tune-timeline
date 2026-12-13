@@ -380,6 +380,14 @@ describe('Phone', () => {
       expect(turnMarkingOf(phone)).toMatchObject({ fromPreviousTurn: false })
     })
 
+    it('stays at home and ends the Linked Game when the Draw pile allows no Song', async () => {
+      const { phone, storage, connect } = await hosting({ deckCsv: 'type,url,top,center,bottom' })
+      await settle()
+
+      expect(phone.state).toEqual<PhoneState>({ kind: 'home', starting: false, hostingFailed: false })
+      expect(await resumeLinkedGame({ storage, connect })).toBeUndefined()
+    })
+
     it('remembers the Linked Game it hosts', async () => {
       const { storage, connect, joinCode } = await hosting()
 
