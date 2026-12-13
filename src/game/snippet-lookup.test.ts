@@ -24,6 +24,9 @@ const isSearch = (url: string) => url.includes('/search?')
 
 const isDeezer = (url: string) => url.startsWith('https://api.deezer.com/')
 
+const isProviderLookup = (url: string) =>
+  url.startsWith('https://itunes.apple.com/lookup?') || url.startsWith('https://api.deezer.com/track/')
+
 const itunesPreview = (fixture: ItunesFixture, trackId: number) =>
   fixture.results.find((result) => result.trackId === trackId)?.previewUrl
 
@@ -224,14 +227,21 @@ describe('Snippet lookup', () => {
     expect(lookup).toEqual({ kind: 'found', snippetUrl: deezerSober.data.find((track) => track.id === 722093132)?.preview })
   })
 
-  it('searches again when the cached provider id is unreadable', async () => {
+  it.each([
+    ['invalid JSON', '{not json'],
+    ['an unknown provider', '{"provider":"spotify","id":123}'],
+    ['a missing id', '{"provider":"itunes"}'],
+    ['a string id', '{"provider":"deezer","id":"123"}'],
+    ['a fractional id', '{"provider":"itunes","id":1.5}'],
+  ])('searches again when the cached Snippet source has %s', async (_, storedSource) => {
     const storage = new InMemoryStorage()
-    storage.set('snippetSource:["eric clapton","layla"]', '{not json')
+    storage.set('snippetSource:["eric clapton","layla"]', storedSource)
     const transport = new FakeTransport()
     transport.respond(itunesSearch('Eric Clapton Layla'), itunesLayla)
 
     const lookup = await findSnippet(songOf('Layla', 1970, 'Eric Clapton'), transport, storage)
 
     expect(lookup).toEqual({ kind: 'found', snippetUrl: itunesPreview(itunesLayla, 1440912844) })
+    expect(transport.requests.filter(isProviderLookup)).toEqual([])
   })
 })

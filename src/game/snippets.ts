@@ -113,10 +113,18 @@ function readSnippetSource(song: Song, storage: KeyValueStorage): SnippetSource 
   const stored = storage.get(snippetSourceKey(song))
   if (!stored) return undefined
   try {
-    return JSON.parse(stored) as SnippetSource
+    return parseSnippetSource(JSON.parse(stored))
   } catch {
     return undefined
   }
+}
+
+function parseSnippetSource(value: unknown): SnippetSource | undefined {
+  if (typeof value !== 'object' || value === null) return undefined
+  const { provider, id } = value as Record<string, unknown>
+  if (provider !== 'itunes' && provider !== 'deezer') return undefined
+  if (typeof id !== 'number' || !Number.isInteger(id)) return undefined
+  return { provider, id }
 }
 
 async function fetchPreviewUrl(source: SnippetSource, transport: HttpTransport): Promise<string | undefined> {
