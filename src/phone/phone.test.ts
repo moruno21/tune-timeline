@@ -7,7 +7,7 @@ import itunesBohemianRhapsody from '../game/fixtures/itunes-search-queen-bohemia
 import { InMemoryLinkedGameDatabase } from '../linked/in-memory-linked-game-store'
 import { joinLinkedGame, type JoinResult, type LinkedGuest } from '../linked/linked-game'
 import type { LinkedGameStore } from '../linked/linked-game-store'
-import { resumeLinkedGame } from '../linked/linked-resume'
+import { rememberLinkedSession, resumeLinkedGame } from '../linked/linked-resume'
 import { createPhone, type Phone, type PhoneState } from './phone'
 
 const BOHEMIAN_RHAPSODY_SEARCH =
@@ -34,13 +34,26 @@ const BOHEMIAN_RHAPSODY_CARD = { artist: 'Queen', year: 1975, title: 'Bohemian R
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 
-function setup({
+type SetupOptions = {
+  deckCsv?: string
+  transport?: FakeTransport
+  connect?: () => Promise<LinkedGameStore>
+  storage?: InMemoryStorage
+}
+
+async function setup(options: SetupOptions = {}) {
+  const created = createTestPhone(options)
+  await settle()
+  return created
+}
+
+function createTestPhone({
   deckCsv = QUEEN_DECK_CSV,
   transport = queenTransport(),
   connect = (): Promise<LinkedGameStore> => new Promise(() => {}),
-} = {}) {
+  storage = new InMemoryStorage(),
+}: SetupOptions = {}) {
   const clock = new FakeClock()
-  const storage = new InMemoryStorage()
   const phone = createPhone({
     includedDecks: singleIncludedDeck(deckCsv),
     transport,
@@ -56,7 +69,7 @@ function setup({
 async function hosting(options: { deckCsv?: string; transport?: FakeTransport } = {}) {
   const database = new InMemoryLinkedGameDatabase()
   const connect = async () => database.connect('host-uid')
-  const hosted = setup({ ...options, connect })
+  const hosted = await setup({ ...options, connect })
   hosted.phone.preferences.setLinked(true)
   await hosted.phone.start()
   const joinCode = hosted.phone.state.kind === 'lobby' ? hosted.phone.state.joinCode : ''
@@ -73,7 +86,7 @@ async function joinAsGuest(database: InMemoryLinkedGameDatabase, joinCode: strin
 }
 
 async function guestPhone(database: InMemoryLinkedGameDatabase, joinCode: string, name = 'Bea') {
-  const guest = setup({ connect: async () => database.connect(`${name}-phone-uid`) })
+  const guest = await setup({ connect: async () => database.connect(`${name}-phone-uid`) })
   guest.phone.board.startNew()
   const result = await guest.phone.join(joinCode, name)
   if (result.outcome !== 'joined') throw new Error(`Expected to join, got ${result.outcome}`)
@@ -104,7 +117,7 @@ const ROLES: Role[] = ['alone', 'host', 'guest']
 
 async function playingAs(role: Role, { withBoard }: { withBoard: boolean }) {
   if (role === 'alone') {
-    const alone = setup()
+    const alone = await setup()
     if (withBoard) alone.phone.board.startNew()
     await alone.phone.start()
     return { phone: alone.phone, driver: alone.phone, clock: alone.clock }
@@ -115,12 +128,13 @@ async function playingAs(role: Role, { withBoard }: { withBoard: boolean }) {
     host.phone.startHostedGame('Ana')
     return { phone: host.phone, driver: host.phone, clock: host.clock }
   }
-  const guest = setup({ connect: async () => host.database.connect('Bea-phone-uid') })
+  const connect = async () => host.database.connect('Bea-phone-uid')
+  const storage = new InMemoryStorage()
+  if (!withBoard) rememberLinkedSession(storage, await guestRejoiningWithoutBoard(host.database, host.joinCode))
+  const guest = await setup({ connect, storage })
   if (withBoard) {
     guest.phone.board.startNew()
     await guest.phone.join(host.joinCode, 'Bea')
-  } else {
-    guest.phone.resumeFollowing(await guestRejoiningWithoutBoard(host.database, host.joinCode))
   }
   host.phone.startHostedGame('Ana')
   return { phone: guest.phone, driver: host.phone, clock: host.clock }
@@ -133,6 +147,13 @@ async function guestRejoiningWithoutBoard(database: InMemoryLinkedGameDatabase, 
   const result = await joinLinkedGame({ store, board, joinCode, name: 'Bea' })
   if (result.outcome !== 'joined') throw new Error(`Expected to join, got ${result.outcome}`)
   return result.guest
+}
+
+async function rememberedAs(role: 'host' | 'guest') {
+  const host = await hosting()
+  if (role === 'host') return { database: host.database, storage: host.storage, uid: 'host-uid', joinCode: host.joinCode }
+  const guest = await guestPhone(host.database, host.joinCode)
+  return { database: host.database, storage: guest.storage, uid: 'Bea-phone-uid', joinCode: host.joinCode }
 }
 
 async function revealedAs(role: Role, options: { withBoard: boolean }) {
@@ -192,14 +213,14 @@ function turnMarkingOf(phone: Phone) {
 }
 
 describe('Phone', () => {
-  it('is at home until a Game starts', () => {
-    const { phone } = setup()
+  it('is at home until a Game starts', async () => {
+    const { phone } = await setup()
 
     expect(phone.state).toEqual<PhoneState>({ kind: 'home', starting: false, hostingFailed: false })
   })
 
   it('plays alone in a Game that is not linked, spinning the Roulette over the Difficulty Categories', async () => {
-    const { phone } = setup()
+    const { phone } = await setup()
 
     await phone.start()
 
@@ -212,7 +233,7 @@ describe('Phone', () => {
   })
 
   it('counts down and then drives the Snippet of the Turn', async () => {
-    const { phone, clock } = setup()
+    const { phone, clock } = await setup()
     await phone.start()
     await settle()
     clock.advance(3000)
@@ -231,7 +252,7 @@ describe('Phone', () => {
   })
 
   it('pauses, resumes, replays and ends the Snippet', async () => {
-    const { phone, clock } = setup()
+    const { phone, clock } = await setup()
     await playUntilSnippet(phone, clock)
     const playbacks = []
 
@@ -253,7 +274,7 @@ describe('Phone', () => {
   })
 
   it('shows the Card on the Reveal', async () => {
-    const { phone, clock } = setup()
+    const { phone, clock } = await setup()
 
     await playUntilCard(phone, clock)
 
@@ -266,7 +287,7 @@ describe('Phone', () => {
   })
 
   it('reaches the offline stage when the Snippet cannot be found', async () => {
-    const { phone, clock } = setup({ transport: new FakeTransport() })
+    const { phone, clock } = await setup({ transport: new FakeTransport() })
 
     await playUntilSnippet(phone, clock)
 
@@ -274,7 +295,7 @@ describe('Phone', () => {
   })
 
   it('reaches the exhausted stage and keeps playing the same Game after a reshuffle', async () => {
-    const { phone, clock } = setup({ deckCsv: BOHEMIAN_RHAPSODY_DECK_CSV })
+    const { phone, clock } = await setup({ deckCsv: BOHEMIAN_RHAPSODY_DECK_CSV })
     await playUntilCard(phone, clock)
     await phone.nextSong()
     const exhausted = turnOf(phone)
@@ -286,7 +307,7 @@ describe('Phone', () => {
   })
 
   it('stays at home when the Draw pile allows no Song', async () => {
-    const { phone } = setup({ deckCsv: 'type,url,top,center,bottom' })
+    const { phone } = await setup({ deckCsv: 'type,url,top,center,bottom' })
 
     await phone.start()
 
@@ -296,7 +317,7 @@ describe('Phone', () => {
   describe('starting', () => {
     it('ignores a start while a previous start is still in progress', async () => {
       let connections = 0
-      const { phone } = setup({
+      const { phone } = await setup({
         connect: () => {
           connections++
           return new Promise(() => {})
@@ -313,7 +334,7 @@ describe('Phone', () => {
     })
 
     it('ignores a start while a Game is being played', async () => {
-      const { phone, clock } = setup()
+      const { phone, clock } = await setup()
       await playUntilSnippet(phone, clock)
 
       await phone.start()
@@ -322,7 +343,7 @@ describe('Phone', () => {
     })
 
     it('returns home showing that hosting failed when the Linked Game cannot be reached', async () => {
-      const { phone } = setup({ connect: () => Promise.reject(new Error('offline')) })
+      const { phone } = await setup({ connect: () => Promise.reject(new Error('offline')) })
       phone.preferences.setLinked(true)
 
       await phone.start()
@@ -333,7 +354,7 @@ describe('Phone', () => {
     it('retries hosting after hosting failed', async () => {
       const database = new InMemoryLinkedGameDatabase()
       let attempts = 0
-      const { phone } = setup({
+      const { phone } = await setup({
         connect: async () => {
           attempts++
           if (attempts === 1) throw new Error('offline')
@@ -347,6 +368,89 @@ describe('Phone', () => {
 
       expect(phone.state).toMatchObject({ kind: 'lobby', joinCode: expect.stringMatching(/^[A-Z]{4}$/) })
     })
+  })
+
+  describe('resuming a Linked Game after a reload', () => {
+    it('starts resuming and returns home when no Linked Game is remembered', async () => {
+      const { phone } = createTestPhone()
+
+      expect(phone.state).toEqual<PhoneState>({ kind: 'resuming' })
+      await settle()
+      expect(phone.state).toEqual<PhoneState>({ kind: 'home', starting: false, hostingFailed: false })
+    })
+
+    it('ignores a start while resuming', async () => {
+      const { storage } = await rememberedAs('host')
+      const { phone } = createTestPhone({ storage, connect: () => new Promise(() => {}) })
+
+      await phone.start()
+
+      expect(phone.state).toEqual<PhoneState>({ kind: 'resuming' })
+    })
+
+    it('resumes a hosted Linked Game in the lobby', async () => {
+      const { database, storage, uid, joinCode } = await rememberedAs('host')
+
+      const { phone } = await setup({ storage, connect: async () => database.connect(uid) })
+
+      expect(phone.state).toMatchObject({ kind: 'lobby', joinCode })
+    })
+
+    it('resumes a hosted Linked Game that already started, playing as Host', async () => {
+      const host = await hosting()
+      host.phone.startHostedGame('Ana')
+
+      const { phone } = await setup({ storage: host.storage, connect: host.connect })
+
+      expect(phone.state).toMatchObject({ kind: 'playing', role: 'host', joinCode: host.joinCode })
+    })
+
+    it('resumes a followed Linked Game as a Guest', async () => {
+      const { database, storage, uid, joinCode } = await rememberedAs('guest')
+
+      const { phone } = await setup({ storage, connect: async () => database.connect(uid) })
+
+      expect(phone.state).toMatchObject({ kind: 'playing', role: 'guest', joinCode })
+    })
+
+    it('returns home and forgets a remembered Linked Game that ended', async () => {
+      const host = await hosting()
+      const { storage } = await guestPhone(host.database, host.joinCode)
+      host.phone.leave()
+      await settle()
+      const connect = async () => host.database.connect('Bea-phone-uid')
+
+      const { phone } = await setup({ storage, connect })
+
+      expect(phone.state).toEqual<PhoneState>({ kind: 'home', starting: false, hostingFailed: false })
+      expect(await resumeLinkedGame({ storage, connect })).toBeUndefined()
+    })
+
+    it.each(['host', 'guest'] as const)(
+      'ignores a remembered %s session that resumes once the Phone is already in a Game',
+      async (role) => {
+        const remembered = await rememberedAs(role)
+        const other = await hosting()
+        let release = () => {}
+        const reached = new Promise<void>((resolve) => (release = resolve))
+        let connections = 0
+        const { phone } = createTestPhone({
+          storage: remembered.storage,
+          connect: async () => {
+            if (connections++ > 0) return other.database.connect('Cleo-uid')
+            await reached
+            return remembered.database.connect(remembered.uid)
+          },
+        })
+        phone.board.startNew()
+        await phone.join(other.joinCode, 'Cleo')
+
+        release()
+        await settle()
+
+        expect(phone.state).toMatchObject({ kind: 'playing', role: 'guest', joinCode: other.joinCode })
+      },
+    )
   })
 
   describe('hosting a Linked Game', () => {
@@ -584,7 +688,7 @@ describe('Phone', () => {
 
     it('does not join with an unknown Join code', async () => {
       const database = new InMemoryLinkedGameDatabase()
-      const { phone } = setup({ connect: async () => database.connect('Bea-uid') })
+      const { phone } = await setup({ connect: async () => database.connect('Bea-uid') })
 
       const result = await phone.join('ZZZZ', 'Bea')
 
@@ -594,7 +698,7 @@ describe('Phone', () => {
 
     it('asks for a Board before joining', async () => {
       const host = await hosting()
-      const { phone } = setup({ connect: async () => host.database.connect('Bea-uid') })
+      const { phone } = await setup({ connect: async () => host.database.connect('Bea-uid') })
 
       const result = await phone.join(host.joinCode, 'Bea')
 
@@ -643,7 +747,7 @@ describe('Phone', () => {
 
   describe('leaving', () => {
     it('returns home', async () => {
-      const { phone, clock } = setup()
+      const { phone, clock } = await setup()
       await playUntilSnippet(phone, clock)
 
       phone.leave()
@@ -652,7 +756,7 @@ describe('Phone', () => {
     })
 
     it('puts a Song left mid-Turn back in the Draw pile', async () => {
-      const { phone, clock } = setup()
+      const { phone, clock } = await setup()
       await playUntilSnippet(phone, clock)
       phone.leave()
 
@@ -663,7 +767,7 @@ describe('Phone', () => {
     })
 
     it('never moves on with the Turn it left', async () => {
-      const { phone, clock } = setup()
+      const { phone, clock } = await setup()
       await phone.start()
       phone.leave()
 
@@ -673,7 +777,7 @@ describe('Phone', () => {
     })
 
     it('closes the Turn marking', async () => {
-      const { phone, clock } = setup()
+      const { phone, clock } = await setup()
       phone.board.startNew()
       await playUntilCard(phone, clock)
 
@@ -717,7 +821,7 @@ describe('Phone', () => {
     })
 
     it('lets the player Mark a square for the Guess handed in this Turn', async () => {
-      const { phone, clock } = setup()
+      const { phone, clock } = await setup()
       phone.board.startNew()
       phone.board.writeGuess('Queen')
       phone.board.handInGuess()
@@ -730,7 +834,7 @@ describe('Phone', () => {
     })
 
     it('shows a previous Turn with a pending Mark once the next Turn starts', async () => {
-      const { phone, clock } = setup()
+      const { phone, clock } = await setup()
       phone.board.startNew()
       phone.board.writeGuess('Queen')
       phone.board.handInGuess()
