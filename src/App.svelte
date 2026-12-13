@@ -32,11 +32,12 @@
   import { forgetLinkedSession, rememberLinkedSession, resumeLinkedGame } from './linked/linked-resume'
   import type { LinkedTurn } from './linked/linked-turn'
   import PlayerList from './PlayerList.svelte'
+  import { startsNewTurn } from './new-turn'
   import { hideSongFromSystem } from './no-spoilers'
   import SettingsScreen from './SettingsScreen.svelte'
   import ShowJoinCode from './ShowJoinCode.svelte'
   import TurnBoard, { type TurnBoardMarking } from './TurnBoard.svelte'
-  import TurnLayout from './TurnLayout.svelte'
+  import TurnLayout, { type TurnActionBar } from './TurnLayout.svelte'
   import type { TurnStageView } from './TurnStage.svelte'
 
   const SILENT_SOURCE = `${import.meta.env.BASE_URL}silent.wav`
@@ -87,6 +88,7 @@
   let turnMarkingView = $state<TurnBoardMarking | undefined>()
 
   const unsubscribe = game.subscribe((next) => {
+    if (startsNewTurn(turn.phase, next.phase)) scrollToTop()
     turn = next
     hideSongFromSystem()
     syncAudio(next)
@@ -222,7 +224,10 @@
       return
     }
     const stops = [
-      session.subscribeTurn((current) => (linkedTurn = current)),
+      session.subscribeTurn((current) => {
+        if (startsNewTurn(linkedTurn.phase, current.phase)) scrollToTop()
+        linkedTurn = current
+      }),
       session.followTurnMarking(board, readTurnMarking),
     ]
     stopFollowingTurn = () => stops.forEach((stop) => stop())
@@ -343,6 +348,19 @@
     }
   }
 
+  const turnActionBar = $derived(localTurnActionBar(turn))
+
+  function localTurnActionBar(current: Turn): TurnActionBar {
+    if (current.phase === 'playing') return { action: { label: 'Ver carta', onclick: () => game.reveal() } }
+    if (current.phase === 'revealed') return { action: { label: 'Siguiente canción', onclick: startTurn } }
+    return {}
+  }
+
+  function scrollToTop() {
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
+    window.scrollTo({ top: 0, behavior: reducedMotion ? 'instant' : 'smooth' })
+  }
+
   function startTurn() {
     unlockAudio()
     void game.nextSong()
@@ -437,15 +455,8 @@
       </div>
     </section>
   {:else if turnStage !== undefined}
-    <TurnLayout stage={turnStage}>
+    <TurnLayout stage={turnStage} actionBar={turnActionBar}>
       {@render turnBody(turn.phase === 'revealed', host !== undefined)}
-      {#if turn.phase === 'playing'}
-        <div class="controls">
-          <button class="button primary" onclick={() => game.reveal()}>Ver carta</button>
-        </div>
-      {:else if turn.phase === 'revealed'}
-        <button class="button primary next" onclick={startTurn}>Siguiente canción</button>
-      {/if}
     </TurnLayout>
   {/if}
   {#if !linkedConnected && (guest !== undefined || host !== undefined)}
@@ -506,6 +517,10 @@
     left: 50%;
     transform: translateX(-50%);
     margin: 0;
+  }
+
+  main:has(:global(.action-bar)) .connection {
+    bottom: calc(env(safe-area-inset-bottom) + 96px);
   }
 
   .guest {

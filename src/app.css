@@ -231,11 +231,6 @@ main:has(> .turn-layout) {
   width: min(84vw, 340px);
 }
 
-.next {
-  width: min(84vw, 340px);
-  min-height: 64px;
-}
-
 .notice {
   margin: 0;
   text-align: center;
