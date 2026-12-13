@@ -193,11 +193,14 @@ export class Phone {
   private async resumeRemembered(): Promise<void> {
     const { storage, connect } = this.dependencies
     const resumed = await resumeLinkedGame({ storage, connect }).catch(() => undefined)
-    if (this.current.kind !== 'resuming') return
-    this.update(HOME)
+    if (this.current.kind !== 'resuming') {
+      void resumed?.session.leave().catch(() => {})
+      return
+    }
     if (resumed?.role === 'host')
       this.host(resumed.session, { ...snapshotSettings(this.preferences, this.drawPile), linked: true }, resumed.started)
     if (resumed?.role === 'guest') this.follow(resumed.session)
+    if (this.current.kind === 'resuming') this.update(HOME)
   }
 
   private returnHome(): void {

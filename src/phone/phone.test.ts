@@ -32,6 +32,8 @@ const BEFORE_2000 = { id: 'before-2000', label: '¿Antes del 2000?' } as const
 const BEGINNERS = CATEGORIES_BY_DIFFICULTY.beginners
 const BOHEMIAN_RHAPSODY_CARD = { artist: 'Queen', year: 1975, title: 'Bohemian Rhapsody' }
 
+const LINKED_SESSION_KEY = 'temazo.linkedSession'
+
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 type SetupOptions = {
@@ -427,9 +429,11 @@ describe('Phone', () => {
     })
 
     it.each(['host', 'guest'] as const)(
-      'ignores a remembered %s session that resumes once the Phone is already in a Game',
+      'ignores and leaves a remembered %s session that resumes once the Phone is already in a Game',
       async (role) => {
         const remembered = await rememberedAs(role)
+        const rememberedBeforeJoining = new InMemoryStorage()
+        rememberedBeforeJoining.set(LINKED_SESSION_KEY, remembered.storage.get(LINKED_SESSION_KEY) ?? '')
         const other = await hosting()
         let release = () => {}
         const reached = new Promise<void>((resolve) => (release = resolve))
@@ -449,6 +453,8 @@ describe('Phone', () => {
         await settle()
 
         expect(phone.state).toMatchObject({ kind: 'playing', role: 'guest', joinCode: other.joinCode })
+        const connectAsRemembered = async () => remembered.database.connect(remembered.uid)
+        expect(await resumeLinkedGame({ storage: rememberedBeforeJoining, connect: connectAsRemembered })).toBeUndefined()
       },
     )
   })
