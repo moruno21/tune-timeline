@@ -26,6 +26,7 @@
   --chip-selected: var(--primary);
   --chip-selected-ink: var(--ink);
   --focus-ring: 0 0 0 3px var(--background), 0 0 0 6px var(--text);
+  --action-bar-height: 88px;
   --radius-panel: 20px;
   --radius-button: 16px;
   --radius-pill: 999px;
@@ -229,11 +230,6 @@ main:has(> .turn-layout) {
   display: grid;
   gap: 16px;
   width: min(84vw, 340px);
-}
-
-.next {
-  width: min(84vw, 340px);
-  min-height: 64px;
 }
 
 .notice {
