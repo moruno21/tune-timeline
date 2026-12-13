@@ -52,10 +52,8 @@
   .name {
     flex: none;
     max-width: 40%;
-    overflow: hidden;
     font-size: 0.85rem;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
     opacity: 0.7;
   }
 

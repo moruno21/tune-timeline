@@ -90,7 +90,7 @@
   }
 
   .turn-board-grid {
-    width: min(100%, 300px, calc(100dvh - 435px));
+    width: min(100%, 300px, max(160px, calc(100dvh - 435px)));
   }
 
   .preview {
