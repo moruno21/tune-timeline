@@ -140,45 +140,12 @@ export class Phone {
 
   async join(joinCode: string, name: string): Promise<JoinResult> {
     const result = await joinLinkedGame({ store: await this.dependencies.connect(), board: this.board, joinCode, name })
-    if (result.outcome === 'joined') this.resumeFollowing(result.guest)
+    if (result.outcome === 'joined' && !this.follow(result.guest)) void result.guest.leave().catch(() => {})
     return result
   }
 
   resumeFollowing(guest: LinkedGuest): void {
-    if (this.current.kind !== 'home' || this.current.starting) {
-      void guest.leave().catch(() => {})
-      return
-    }
-    rememberLinkedSession(this.dependencies.storage, guest)
-    const following: Following = {
-      guest,
-      players: [],
-      guesses: [],
-      bingoCaller: undefined,
-      connected: true,
-      stop: () => {},
-    }
-    this.following = following
-    const followed = (change: Partial<Following>) => {
-      Object.assign(following, change)
-      if (this.following === following) this.publish()
-    }
-    const stops = [
-      guest.subscribePlayers((players) => followed({ players })),
-      guest.subscribeBingo((bingoCaller) => followed({ bingoCaller })),
-      guest.subscribeConnection((connected) => followed({ connected })),
-      guest.callBingos(this.board),
-      guest.subscribeGuesses((guesses) => followed({ guesses })),
-      guest.shareGuess(this.board),
-      guest.subscribeTurn((turn) => {
-        if (this.following === following) this.showTurn(phoneTurnOfLinked(turn))
-      }),
-      guest.onEnded(() => {
-        if (this.following === following) this.returnHome()
-      }),
-    ]
-    following.stop = () => stops.forEach((stop) => stop())
-    this.publish()
+    this.follow(guest)
   }
 
   nameHost(name: string): void {
@@ -238,6 +205,7 @@ export class Phone {
     this.following = undefined
     this.turn = WAITING
     this.update(HOME)
+    following?.stop()
     this.board.turnMarking?.close()
     game?.leave()
     stopFollowingGame?.()
@@ -247,10 +215,42 @@ export class Phone {
       hosting.stopFollowingPlayers()
       void hosting.host.leave().catch(() => {})
     }
-    if (following !== undefined) {
-      following.stop()
-      forgetLinkedSession(this.dependencies.storage)
+    if (following !== undefined) forgetLinkedSession(this.dependencies.storage)
+  }
+
+  private follow(guest: LinkedGuest): boolean {
+    if (this.current.kind !== 'home' || this.current.starting) return false
+    rememberLinkedSession(this.dependencies.storage, guest)
+    const following: Following = {
+      guest,
+      players: [],
+      guesses: [],
+      bingoCaller: undefined,
+      connected: true,
+      stop: () => {},
     }
+    this.following = following
+    const followed = (change: Partial<Following>) => {
+      Object.assign(following, change)
+      if (this.following === following) this.publish()
+    }
+    const stops = [
+      guest.subscribePlayers((players) => followed({ players })),
+      guest.subscribeBingo((bingoCaller) => followed({ bingoCaller })),
+      guest.subscribeConnection((connected) => followed({ connected })),
+      guest.callBingos(this.board),
+      guest.subscribeGuesses((guesses) => followed({ guesses })),
+      guest.shareGuess(this.board),
+      guest.subscribeTurn((turn) => {
+        if (this.following === following) this.showTurn(phoneTurnOfLinked(turn))
+      }),
+      guest.onEnded(() => {
+        if (this.following === following) this.returnHome()
+      }),
+    ]
+    following.stop = () => stops.forEach((stop) => stop())
+    this.publish()
+    return true
   }
 
   private playAlone(settings: GameSettings): void {
